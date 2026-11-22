@@ -9,8 +9,21 @@ import type {
   ToWebviewMessage,
 } from '../shared/overviewProtocol'
 import { onDiagramThemeChange, renderDiagrams } from './diagrams'
+import {
+  invalidateIssueRefs,
+  linkIssueRefs,
+  onIssueRefsRequest,
+  receiveIssueRefs,
+} from './issueRefs'
 
-const MESSAGE_TYPES = new Set(['state', 'loading', 'busy', 'done', 'editOptions'])
+const MESSAGE_TYPES = new Set([
+  'state',
+  'loading',
+  'busy',
+  'done',
+  'editOptions',
+  'issueRefs',
+])
 
 /**
  * The messages come from the extension, which builds them with the types of
@@ -64,6 +77,7 @@ function markdown(html: string): HTMLElement {
   const element = h('div', { class: 'markdown' })
   element.innerHTML = html
   renderDiagrams(element)
+  linkIssueRefs(element)
   return element
 }
 
@@ -426,7 +440,10 @@ function renderHeader(state: OverviewState): void {
         },
         `Review changes (${state.viewedCount}/${state.fileCount} viewed)`,
       ),
-      actionButton('refresh', 'Refresh', 'Refreshing…', () => send({ type: 'refresh' })),
+      actionButton('refresh', 'Refresh', 'Refreshing…', () => {
+        invalidateIssueRefs()
+        send({ type: 'refresh' })
+      }),
       h('button', { onclick: () => send({ type: 'openOnGitHub' }) }, 'Open on GitHub'),
       h('button', { onclick: () => send({ type: 'copyLink' }) }, 'Copy link'),
     ),
@@ -1036,6 +1053,8 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       if (json === currentJson) return
       currentJson = json
       current = message.state
+      // a new state can come from a refresh, when the linked issues may have changed too
+      invalidateIssueRefs()
       render()
       return
     }
@@ -1063,9 +1082,13 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
       )
       renderDropdownList()
       return
+    case 'issueRefs':
+      receiveIssueRefs(message.refs)
+      return
   }
 })
 
 mount()
+onIssueRefsRequest((keys) => send({ type: 'resolveRefs', keys }))
 onDiagramThemeChange(render)
 send({ type: 'ready' })

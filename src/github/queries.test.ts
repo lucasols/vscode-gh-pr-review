@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { buildSchema, parse, validate } from 'graphql'
 import { describe, expect, test } from 'vitest'
-import { ALL_DOCUMENTS, buildListsQuery, buildSetViewedMutation } from './queries'
+import {
+  ALL_DOCUMENTS,
+  buildIssueRefsQuery,
+  buildListsQuery,
+  buildSetViewedMutation,
+} from './queries'
 
 test('every document is valid GraphQL syntax', () => {
   for (const [name, document] of Object.entries(ALL_DOCUMENTS)) {
@@ -18,6 +23,12 @@ test('the lists query has one search for each category', () => {
 test('the viewed mutation has one field for each path', () => {
   expect(buildSetViewedMutation(2, true).match(/markFileAsViewed\(/g)).toHaveLength(2)
   expect(buildSetViewedMutation(3, false).match(/unmarkFileAsViewed\(/g)).toHaveLength(3)
+})
+
+test('the issue refs query has one repository for each reference', () => {
+  const query = buildIssueRefsQuery(3)
+  expect(query).toContain('$o2: String!, $n2: String!, $i2: Int!')
+  expect(query.match(/issueOrPullRequest\(/g)).toHaveLength(3)
 })
 
 // `pnpm validate-graphql` downloads the schema of GitHub to this path

@@ -165,6 +165,22 @@ const editOptionSchema = z.object({
   checked: z.boolean(),
 })
 
+/** An issue or a pull request that a description or a comment links to */
+const issueRefSchema = z.object({
+  /** `owner/name#number` */
+  key: z.string(),
+  /** Not set when it does not exist or the viewer cannot see it */
+  info: z
+    .object({
+      kind: z.enum(['issue', 'pullRequest']),
+      title: z.string(),
+      state: z.enum(['open', 'draft', 'merged', 'closed', 'completed', 'notPlanned']),
+      author: z.string().optional(),
+    })
+    .optional(),
+})
+
+export type OverviewIssueRef = z.infer<typeof issueRefSchema>
 export type OverviewEditField = z.infer<typeof editFieldSchema>
 export type OverviewQuickAddOption = z.infer<typeof quickAddOptionSchema>
 export type OverviewEditOption = z.infer<typeof editOptionSchema>
@@ -187,6 +203,8 @@ export const toWebviewMessageSchema = z.discriminatedUnion('type', [
     options: z.array(editOptionSchema).optional(),
     error: z.string().optional(),
   }),
+  /** The answer to `resolveRefs` */
+  z.object({ type: z.literal('issueRefs'), refs: z.array(issueRefSchema) }),
 ])
 
 export type ToWebviewMessage = z.infer<typeof toWebviewMessageSchema>
@@ -216,6 +234,8 @@ export const fromWebviewMessageSchema = z.discriminatedUnion('type', [
     field: editFieldSchema,
     keys: z.array(z.string()),
   }),
+  /** The page links to these issues and pull requests (`owner/name#number`) */
+  z.object({ type: z.literal('resolveRefs'), keys: z.array(z.string()).max(500) }),
   z.object({ type: z.literal('comment'), body: z.string() }),
   z.object({ type: z.literal('review'), event: reviewEventSchema, body: z.string() }),
   z.object({

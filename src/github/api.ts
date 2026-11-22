@@ -1,5 +1,6 @@
 import type {
   DiffSide,
+  IssueRefInfo,
   LabelOption,
   MergeMethod,
   PrDetail,
@@ -38,6 +39,7 @@ import {
   UNRESOLVE_THREAD_MUTATION,
   UPDATE_COMMENT_MUTATION,
   VIEWER_QUERY,
+  buildIssueRefsQuery,
   buildListsQuery,
   buildSetViewedMutation,
 } from './queries'
@@ -48,6 +50,7 @@ import {
   anyMutationSchema,
   assignableUsersSchema,
   branchPrsSchema,
+  issueRefsSchema,
   listsSchema,
   parsePrSummaries,
   parseSearchResult,
@@ -62,6 +65,7 @@ import {
   restFilesSchema,
   restTeamsSchema,
   setViewedSchema,
+  toIssueRefInfo,
   toLabelOptions,
   toPendingReview,
   toPrFiles,
@@ -105,6 +109,8 @@ const MAX_DETAIL_ATTEMPTS = 3
 const MAX_REST_FILE_PAGES = 30
 /** The labels and the users of a repository are loaded 100 at a time */
 const MAX_OPTION_PAGES = 10
+/** The issues and the pull requests that one request loads */
+const ISSUE_REFS_PER_REQUEST = 50
 
 function encodePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -163,6 +169,30 @@ export class GitHubApi {
       branchPrsSchema,
     )
     return parsePrSummaries(data.repository?.pullRequests.nodes ?? [])
+  }
+
+  /**
+   * The title and the state of each issue or pull request, in the order of
+   * `refs`. Undefined for one that does not exist or that the viewer cannot see.
+   */
+  async fetchIssueRefs(refs: readonly PrRef[]): Promise<(IssueRefInfo | undefined)[]> {
+    const pages = await Promise.all(
+      chunk(refs, ISSUE_REFS_PER_REQUEST).map(async (page) => {
+        const variables: Record<string, string | number> = {}
+        page.forEach((ref, index) => {
+          variables[`o${index}`] = ref.owner
+          variables[`n${index}`] = ref.name
+          variables[`i${index}`] = ref.number
+        })
+        const data = await this.client.graphql(
+          buildIssueRefsQuery(page.length),
+          variables,
+          issueRefsSchema,
+        )
+        return page.map((_, index) => toIssueRefInfo(data[`r${index}`]))
+      }),
+    )
+    return pages.flat()
   }
 
   async fetchHead(ref: PrRef): Promise<string> {

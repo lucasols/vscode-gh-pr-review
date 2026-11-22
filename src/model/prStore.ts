@@ -16,11 +16,13 @@ import {
   parsePrKey,
   summaryKey,
   type DiffSide,
+  type IssueRefInfo,
   type LabelChange,
   type LabelOption,
   type MergeMethod,
   type PrDetail,
   type PrFile,
+  type PrRef,
   type PrSummary,
   type ReviewEvent,
   type ReviewerChange,
@@ -50,6 +52,7 @@ export type StoreApi = Pick<
   GitHubApi,
   | 'fetchLists'
   | 'fetchBranchPrs'
+  | 'fetchIssueRefs'
   | 'fetchDetail'
   | 'fetchCommits'
   | 'fetchCommitsTouchingPath'
@@ -793,6 +796,11 @@ export class PrStore {
     const detail = this.requireDetail(key)
     await this.deps.api.markReadyForReview(detail.summary.id)
     await Promise.all([this.refreshDetail(key), this.refreshLists()])
+  }
+
+  /** The title and the state of issues and pull requests, in the order of `refs` */
+  fetchIssueRefs(refs: readonly PrRef[]): Promise<(IssueRefInfo | undefined)[]> {
+    return this.deps.api.fetchIssueRefs(refs)
   }
 
   /** The labels that the pull requests of a repository can have */

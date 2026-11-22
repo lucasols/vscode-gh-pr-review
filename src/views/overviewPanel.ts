@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import * as vscode from 'vscode'
 import { config } from '../config'
 import type { Disposable } from '../util/emitter'
+import { IssueRefs } from '../model/issueRefs'
 import { getMergeBlock } from '../model/mergeBlock'
 import type { MergeMethod, PrDetail, ReviewEvent } from '../model/types'
 import type { Services } from '../services'
@@ -72,6 +73,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
   private readonly panels = new Map<string, OpenPanel>()
   private readonly subscriptions: vscode.Disposable[] = []
   private readonly quickAdd: QuickAdd
+  private readonly issueRefs: IssueRefs
 
   constructor(
     private readonly services: Services,
@@ -79,6 +81,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
   ) {
     const { store } = services
     this.quickAdd = new QuickAdd(store, () => this.postAll())
+    this.issueRefs = new IssueRefs((refs) => store.fetchIssueRefs(refs))
     this.subscriptions.push(
       vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, this),
       store.onDidChangeDetail((key) => this.post(key)),
@@ -216,6 +219,8 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
 
       case 'refresh':
         this.quickAdd.reload(prKey)
+        // the page asks for the linked issues again after the refresh
+        this.issueRefs.clear()
         this.post(prKey)
         await this.run(open, 'refresh', 'Could not refresh', async () => {
           await Promise.all([store.refreshDetail(prKey), store.refreshLists()])
@@ -302,6 +307,19 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
         if (!save) return
         const { action, failure } = EDITS[message.field]
         await this.run(open, action, failure, save)
+        return
+      }
+
+      case 'resolveRefs': {
+        try {
+          const resolved = await this.issueRefs.resolve(message.keys)
+          this.send(open, {
+            type: 'issueRefs',
+            refs: [...resolved].map(([key, info]) => ({ key, info })),
+          })
+        } catch {
+          // the links stay as GitHub rendered them
+        }
         return
       }
 

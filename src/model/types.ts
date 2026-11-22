@@ -111,6 +111,17 @@ export type Reviewer = {
   state: 'REQUESTED' | 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'
 }
 
+/** The state of an issue or a pull request, as the icon of GitHub shows it */
+export type IssueRefState = 'open' | 'draft' | 'merged' | 'closed' | 'completed' | 'notPlanned'
+
+/** An issue or a pull request that a description or a comment links to */
+export type IssueRefInfo = {
+  kind: 'issue' | 'pullRequest'
+  title: string
+  state: IssueRefState
+  author: string | undefined
+}
+
 /** A label of the repository that a pull request can get */
 export type LabelOption = {
   id: string

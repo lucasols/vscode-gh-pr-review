@@ -177,6 +177,7 @@ function createHarness() {
     removeLabels: vi.fn<StoreApi['removeLabels']>(() => Promise.resolve()),
     requestReviews: vi.fn<StoreApi['requestReviews']>(() => Promise.resolve()),
     removeReviewRequests: vi.fn<StoreApi['removeReviewRequests']>(() => Promise.resolve()),
+    fetchIssueRefs: vi.fn<StoreApi['fetchIssueRefs']>(() => Promise.resolve([])),
   } satisfies StoreApi
 
   const createStore = () =>

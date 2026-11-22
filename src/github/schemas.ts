@@ -4,6 +4,7 @@ import type {
   CheckRun,
   CheckState,
   FileStatus,
+  IssueRefInfo,
   LabelOption,
   MergeMethod,
   PrFile,
@@ -832,4 +833,58 @@ export function toPendingReview(
     }
   }
   return undefined
+}
+
+const issueRefSchema = z.object({
+  issueOrPullRequest: z
+    .discriminatedUnion('__typename', [
+      z.object({
+        __typename: z.literal('Issue'),
+        title: z.string(),
+        issueState: z.enum(['OPEN', 'CLOSED']),
+        stateReason: z.string().nullable().optional(),
+        author: actorSchema,
+      }),
+      z.object({
+        __typename: z.literal('PullRequest'),
+        title: z.string(),
+        state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+        isDraft: z.boolean(),
+        author: actorSchema,
+      }),
+    ])
+    .nullable(),
+})
+
+/** One alias for each reference. An inaccessible one is null, with an error next to it */
+export const issueRefsSchema = z.record(z.string(), z.unknown())
+
+/** Undefined when the reference does not exist or the viewer cannot see it */
+export function toIssueRefInfo(value: unknown): IssueRefInfo | undefined {
+  const parsed = issueRefSchema.safeParse(value)
+  const node = parsed.success ? parsed.data.issueOrPullRequest : null
+  if (!node) return undefined
+  const author = node.author?.login
+
+  if (node.__typename === 'PullRequest') {
+    return {
+      kind: 'pullRequest',
+      title: node.title,
+      author,
+      state:
+        node.state === 'MERGED' ? 'merged'
+        : node.state === 'CLOSED' ? 'closed'
+        : node.isDraft ? 'draft'
+        : 'open',
+    }
+  }
+  return {
+    kind: 'issue',
+    title: node.title,
+    author,
+    state:
+      node.issueState === 'OPEN' ? 'open'
+      : node.stateReason === 'NOT_PLANNED' || node.stateReason === 'DUPLICATE' ? 'notPlanned'
+      : 'completed',
+  }
 }

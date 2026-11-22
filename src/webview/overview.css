@@ -240,6 +240,32 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.issue-ref-icon {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.3em;
+  vertical-align: -0.15em;
+  fill: currentColor;
+}
+
+.issue-ref-icon.open {
+  color: var(--green);
+}
+
+.issue-ref-icon.merged,
+.issue-ref-icon.completed {
+  color: var(--purple);
+}
+
+.issue-ref-icon.closed {
+  color: var(--red);
+}
+
+.issue-ref-icon.draft,
+.issue-ref-icon.notPlanned {
+  color: var(--muted);
+}
+
 .markdown > :first-child {
   margin-top: 0;
 }

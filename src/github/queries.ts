@@ -461,6 +461,36 @@ export const REQUEST_REVIEWS_MUTATION = /* GraphQL */ `
   }
 `
 
+/**
+ * The title and the state of issues and pull requests that a description
+ * links to, one alias for each, so that one request loads all of them.
+ */
+export function buildIssueRefsQuery(count: number): string {
+  const variables = Array.from(
+    { length: count },
+    (_, i) => `$o${i}: String!, $n${i}: String!, $i${i}: Int!`,
+  ).join(', ')
+  const refs = Array.from(
+    { length: count },
+    (_, i) => /* GraphQL */ `
+      r${i}: repository(owner: $o${i}, name: $n${i}) {
+        issueOrPullRequest(number: $i${i}) { ...IssueRef }
+      }
+    `,
+  ).join('\n')
+
+  return /* GraphQL */ `
+    query IssueRefs(${variables}) {
+      ${refs}
+    }
+    fragment IssueRef on IssueOrPullRequest {
+      __typename
+      ... on Issue { title issueState: state stateReason author { login } }
+      ... on PullRequest { title state isDraft author { login } }
+    }
+  `
+}
+
 /** Every document, so that they can be validated against the schema */
 export const ALL_DOCUMENTS: Record<string, string> = {
   lists: buildListsQuery(2),
@@ -473,6 +503,7 @@ export const ALL_DOCUMENTS: Record<string, string> = {
   prCommits: PR_COMMITS_QUERY,
   repoLabels: REPO_LABELS_QUERY,
   assignableUsers: ASSIGNABLE_USERS_QUERY,
+  issueRefs: buildIssueRefsQuery(2),
   markViewed: buildSetViewedMutation(2, true),
   unmarkViewed: buildSetViewedMutation(2, false),
   addThread: ADD_THREAD_MUTATION,
