@@ -69,3 +69,10 @@ unchanged since it was viewed). After a new head commit is first seen, existing
 baselines are not overwritten for `BASELINE_SETTLE_MS`, because GitHub can
 report the old state for a moment. Read the tests of `baselines.ts` and
 `prStore.ts` before changing this.
+
+A baseline also stores the merge base of its commit. When the merge base of
+the pull request moved (the base branch was merged in), `viewedDocRef` asks
+for the viewed version with the changes of the base between the two merge
+bases applied (`util/baseChanges.ts`, computed by `ContentService`), so the
+diff since viewed does not show what came from the base. Older baselines get
+their merge base from GitHub (`PrStore.addMissingMergeBases`).
