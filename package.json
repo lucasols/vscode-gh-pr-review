@@ -343,6 +343,24 @@
         "icon": "$(trash)"
       },
       {
+        "command": "ghPrReview.comment.keep",
+        "title": "Keep Pending Comment",
+        "category": "GH PR Review",
+        "icon": "$(check)"
+      },
+      {
+        "command": "ghPrReview.comment.unkeep",
+        "title": "Undo Keep",
+        "category": "GH PR Review",
+        "icon": "$(pass-filled)"
+      },
+      {
+        "command": "ghPrReview.comment.discard",
+        "title": "Discard Pending Comment",
+        "category": "GH PR Review",
+        "icon": "$(close)"
+      },
+      {
         "command": "ghPrReview.comment.save",
         "title": "Save",
         "category": "GH PR Review"
@@ -449,6 +467,18 @@
         },
         {
           "command": "ghPrReview.comment.delete",
+          "when": "false"
+        },
+        {
+          "command": "ghPrReview.comment.keep",
+          "when": "false"
+        },
+        {
+          "command": "ghPrReview.comment.unkeep",
+          "when": "false"
+        },
+        {
+          "command": "ghPrReview.comment.discard",
           "when": "false"
         },
         {
@@ -744,7 +774,22 @@
         },
         {
           "command": "ghPrReview.comment.delete",
-          "when": "commentController == ghPrReview && comment =~ /\\bcanDelete\\b/",
+          "when": "commentController == ghPrReview && comment =~ /\\bcanDelete\\b/ && comment =~ /\\bpublished\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "ghPrReview.comment.keep",
+          "when": "commentController == ghPrReview && comment =~ /\\bunkept\\b/",
+          "group": "inline@0"
+        },
+        {
+          "command": "ghPrReview.comment.unkeep",
+          "when": "commentController == ghPrReview && comment =~ /\\bkept\\b/",
+          "group": "inline@0"
+        },
+        {
+          "command": "ghPrReview.comment.discard",
+          "when": "commentController == ghPrReview && comment =~ /\\bcanDelete\\b/ && comment =~ /\\bpending\\b/",
           "group": "inline@2"
         }
       ],

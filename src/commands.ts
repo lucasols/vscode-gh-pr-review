@@ -20,6 +20,7 @@ import {
 import { warnAboutLocalChanges } from './views/localChanges'
 import type { OverviewPanels } from './views/overviewPanel'
 import { isListNode } from './views/prListView'
+import { settleUnkeptComments } from './views/pendingComments'
 
 type FileTarget = {
   prKey: string
@@ -136,8 +137,11 @@ export function registerCommands(
 
   async function submitReview(arg: unknown): Promise<void> {
     const prKey = resolvePrKey(arg)
-    const detail = prKey ? store.getDetail(prKey) : undefined
-    if (!prKey || !detail) return
+    if (!prKey || !store.getDetail(prKey)) return
+    if (!(await settleUnkeptComments(services, prKey))) return
+    // discarding comments refreshes the pull request
+    const detail = store.getDetail(prKey)
+    if (!detail) return
 
     const pending = detail.pendingReview?.commentCount
     type Choice = vscode.QuickPickItem & { event: ReviewEvent }

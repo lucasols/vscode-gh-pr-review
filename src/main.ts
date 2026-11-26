@@ -14,6 +14,7 @@ import { initLog, logInfo, logWarn } from './log'
 import { BaselineStore, isChangedSinceViewed } from './model/baselines'
 import { CHANGE_KIND_LABELS, ChangeClassifier } from './model/changeClassifier'
 import { LineReviewStore, LineReviews } from './model/lineReviews'
+import { KeptCommentStore, KeptComments } from './model/keptComments'
 import { PrStore } from './model/prStore'
 import { headBlobId } from './model/types'
 import type { Services } from './services'
@@ -104,7 +105,18 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     now: () => Date.now(),
     log: logWarn,
   })
-  const services: Services = { context, store, content, classifier, lineReviews, auth }
+  const keptCommentStore = new KeptCommentStore(context.globalState)
+  keptCommentStore.prune()
+  const keptComments = new KeptComments({ records: keptCommentStore, now: () => Date.now() })
+  const services: Services = {
+    context,
+    store,
+    content,
+    classifier,
+    lineReviews,
+    keptComments,
+    auth,
+  }
 
   const ghprFs = new GhprFileSystem(content, createReviewedSource(services))
 
@@ -132,6 +144,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     { dispose: () => store.dispose() },
     { dispose: () => classifier.dispose() },
     { dispose: () => lineReviews.dispose() },
+    { dispose: () => keptComments.dispose() },
     vscode.workspace.registerFileSystemProvider(GHPR_SCHEME, ghprFs, {
       isReadonly: true,
       isCaseSensitive: true,

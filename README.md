@@ -44,6 +44,9 @@ Pull Requests extension that is built around two things:
 - **Comments**: review threads are shown in the diffs and in the files of the
   workspace. Add single comments, start a review, reply, edit, delete and
   resolve.
+- **Keep or discard pending comments**: each comment of a pending review has a
+  Keep and a Discard button. The kept state is stored only on this machine.
+  Submitting the review asks what to do with the comments that are not kept.
 - **Status bar**: the pull request of the checked-out branch. A click opens its
   overview and its changes in the side bar.
 

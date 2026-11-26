@@ -38,6 +38,7 @@ class PrComment implements vscode.Comment {
   constructor(
     readonly prKey: string,
     readonly data: ReviewComment,
+    kept: boolean,
     readonly thread: () => vscode.CommentThread | undefined,
   ) {
     this.body = new vscode.MarkdownString(data.body)
@@ -45,10 +46,18 @@ class PrComment implements vscode.Comment {
       name: data.author?.login ?? 'ghost',
       iconPath: data.author?.avatarUrl ? vscode.Uri.parse(data.author.avatarUrl) : undefined,
     }
-    this.contextValue = [data.canEdit ? 'canEdit' : '', data.canDelete ? 'canDelete' : '']
+    const keptState = kept ? 'kept' : 'unkept'
+    this.contextValue = [
+      data.canEdit ? 'canEdit' : '',
+      data.canDelete ? 'canDelete' : '',
+      data.isPending ? `pending ${keptState}` : 'published',
+    ]
       .filter(Boolean)
       .join(' ')
-    this.label = data.isPending ? 'Pending' : undefined
+    this.label =
+      !data.isPending ? undefined
+      : kept ? 'Pending · Kept'
+      : 'Pending'
     const time = Date.parse(data.createdAt)
     this.timestamp = Number.isNaN(time) ? undefined : new Date(time)
   }
@@ -133,6 +142,7 @@ export class CommentsController implements vscode.Disposable {
       store.onDidChangeDetail(() => this.reconcileSoon.call()),
       store.onDidChangeLists(() => this.reconcileSoon.call()),
       services.lineReviews.onDidChange(() => this.reconcileSoon.call()),
+      services.keptComments.onDidChange(() => this.reconcileSoon.call()),
       vscode.workspace.onDidSaveTextDocument((document) => {
         if (this.findLocalFile(document.uri)) this.reconcileSoon.call()
       }),
@@ -163,6 +173,15 @@ export class CommentsController implements vscode.Disposable {
       ),
       vscode.commands.registerCommand('ghPrReview.comment.cancelEdit', (arg: unknown) =>
         this.cancelEdit(arg),
+      ),
+      vscode.commands.registerCommand('ghPrReview.comment.keep', (arg: unknown) =>
+        this.setKept(arg, true),
+      ),
+      vscode.commands.registerCommand('ghPrReview.comment.unkeep', (arg: unknown) =>
+        this.setKept(arg, false),
+      ),
+      vscode.commands.registerCommand('ghPrReview.comment.discard', (arg: unknown) =>
+        this.discardComment(arg),
       ),
       vscode.commands.registerCommand('ghPrReview.comment.save', (arg: unknown) =>
         this.saveEdit(arg),
@@ -333,6 +352,7 @@ export class CommentsController implements vscode.Disposable {
     for (const prKey of store.getLoadedKeys()) {
       const detail = store.getDetail(prKey)
       if (!detail) continue
+      this.services.keptComments.retainPending(prKey, detail)
       const checkout = store.getCheckoutOf(prKey)
       const mappers = new Map<string, LineMapper | undefined>()
       const reviewedMappers = new Map<string, LineMapper | undefined>()
@@ -417,9 +437,13 @@ export class CommentsController implements vscode.Disposable {
     )
     if (isEditing) return
 
+    const { keptComments } = this.services
+    const isKept = (comment: ReviewComment) => keptComments.isKept(item.prKey, comment.id)
+    const pending = data.comments.filter((comment) => comment.isPending)
+
     thread.range = item.range
     thread.comments = data.comments.map(
-      (comment) => new PrComment(item.prKey, comment, () => thread),
+      (comment) => new PrComment(item.prKey, comment, isKept(comment), () => thread),
     )
     thread.state =
       data.isResolved ?
@@ -428,7 +452,8 @@ export class CommentsController implements vscode.Disposable {
     thread.canReply = data.canReply
     thread.label =
       data.isResolved ? 'Resolved'
-      : data.comments.some((comment) => comment.isPending) ? 'Pending review'
+      : pending.length > 0 && pending.every(isKept) ? 'Pending review · Kept'
+      : pending.length > 0 ? 'Pending review'
       : undefined
     thread.contextValue = [
       !data.isResolved && data.canResolve ? 'canResolve' : '',
@@ -457,6 +482,9 @@ export class CommentsController implements vscode.Disposable {
       const signature = JSON.stringify([
         item.data,
         item.range ? [item.range.start.line, item.range.end.line] : null,
+        item.data.comments.map((comment) =>
+          this.services.keptComments.isKept(item.prKey, comment.id),
+        ),
       ])
       let record = this.records.get(key)
 
@@ -637,6 +665,26 @@ export class CommentsController implements vscode.Disposable {
         `Could not save the comment: ${errorMessage(error)}`,
       )
       this.reconcileSoon.call()
+    }
+  }
+
+  private setKept(arg: unknown, kept: boolean): void {
+    if (!(arg instanceof PrComment) || !arg.data.isPending) return
+    this.services.keptComments.setKept(arg.prKey, arg.data.id, kept)
+  }
+
+  /** A pending comment is not published yet, so it goes without asking */
+  private async discardComment(arg: unknown): Promise<void> {
+    if (!(arg instanceof PrComment) || !arg.data.isPending) return
+    try {
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: 'Discarding comment…' },
+        () => this.services.store.deleteComment(arg.prKey, arg.data.id),
+      )
+    } catch (error) {
+      void vscode.window.showErrorMessage(
+        `Could not discard the comment: ${errorMessage(error)}`,
+      )
     }
   }
 

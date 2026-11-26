@@ -17,6 +17,7 @@ import { errorMessage } from '../util/async'
 import css from '../webview/overview.css'
 import { loadLabelEdit, loadReviewerEdit, type EditSession } from './editOptions'
 import { buildOverviewState } from './overviewState'
+import { settleUnkeptComments } from './pendingComments'
 import { QuickAdd } from './quickAdd'
 
 const VIEW_TYPE = 'ghPrReview.overview'
@@ -407,6 +408,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
     event: ReviewEvent,
     body: string,
   ): Promise<void> {
+    if (!(await settleUnkeptComments(this.services, prKey))) return
     await this.run(open, `review:${event}`, 'Could not submit the review', () =>
       this.services.store.submitReview(prKey, event, body),
     )
