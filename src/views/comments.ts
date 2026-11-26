@@ -9,7 +9,7 @@ import {
   reviewedDocRef,
   type DocRef,
 } from '../content/docRef'
-import { fromDocUri, toDocUri } from '../content/ghprFs'
+import { GHPR_SCHEME, fromDocUri, toDocUri } from '../content/ghprFs'
 import { logWarn } from '../log'
 import { isChangedSinceViewed } from '../model/baselines'
 import type { CommentTarget } from '../model/prStore'
@@ -135,6 +135,13 @@ export class CommentsController implements vscode.Disposable {
       services.lineReviews.onDidChange(() => this.reconcileSoon.call()),
       vscode.workspace.onDidSaveTextDocument((document) => {
         if (this.findLocalFile(document.uri)) this.reconcileSoon.call()
+      }),
+      // the threads on the versions of the pull request follow their documents
+      vscode.workspace.onDidOpenTextDocument((document) => {
+        if (document.uri.scheme === GHPR_SCHEME) this.reconcileSoon.call()
+      }),
+      vscode.workspace.onDidCloseTextDocument((document) => {
+        if (document.uri.scheme === GHPR_SCHEME) this.reconcileSoon.call()
       }),
       vscode.commands.registerCommand('ghPrReview.comment.addSingle', (arg: unknown) =>
         this.submit(arg, 'single'),
@@ -319,6 +326,9 @@ export class CommentsController implements vscode.Disposable {
     const add = (item: DesiredThread) => {
       desired.set(`${item.data.id}|${item.uri.toString()}`, item)
     }
+    const openUris = new Set(
+      vscode.workspace.textDocuments.map((document) => document.uri.toString()),
+    )
 
     for (const prKey of store.getLoadedKeys()) {
       const detail = store.getDetail(prKey)
@@ -342,9 +352,31 @@ export class CommentsController implements vscode.Disposable {
           endLine !== undefined && startLine !== undefined ?
             toRange(startLine, endLine)
           : undefined
-        add({ uri: toDocUri(ref), range, prKey, data })
 
-        // the same thread in the reviewed version, which the default diff shows
+        // The places of the thread, the main one first. The Comments panel
+        // lists every place, so the others exist only while their document
+        // is open, otherwise each thread would be listed twice.
+        const places: DesiredThread[] = []
+
+        // the file of the workspace, when the branch is checked out
+        if (data.side === 'RIGHT' && checkout && file.status !== 'removed') {
+          const localUri = vscode.Uri.file(join(checkout.rootPath, file.path))
+          if (!mappers.has(file.path)) {
+            mappers.set(file.path, await this.getLocalMapper(detail, file, localUri))
+          }
+          const mapper = mappers.get(file.path)
+          if (mapper && (endLine === undefined || startLine === undefined)) {
+            places.push({ uri: localUri, range: undefined, prKey, data })
+          } else if (mapper && endLine !== undefined && startLine !== undefined) {
+            const mappedEnd = mapper.toTarget(endLine)
+            if (mappedEnd !== undefined) {
+              const mappedStart = mapper.toTarget(startLine) ?? mappedEnd
+              places.push({ uri: localUri, range: toRange(mappedStart, mappedEnd), prKey, data })
+            }
+          }
+        }
+
+        // the reviewed version, which the default diff shows
         if (data.side === 'LEFT' && file.blobSha !== undefined) {
           if (!reviewedMappers.has(file.path)) {
             reviewedMappers.set(file.path, await this.getReviewedMapper(prKey, detail, file))
@@ -354,7 +386,7 @@ export class CommentsController implements vscode.Disposable {
           if (mapper && mappedEnd !== undefined) {
             const mappedStart =
               (startLine === undefined ? undefined : mapper.toTarget(startLine)) ?? mappedEnd
-            add({
+            places.push({
               uri: toDocUri(reviewedDocRef(detail, file)),
               range: toRange(mappedStart, mappedEnd),
               prKey,
@@ -363,23 +395,13 @@ export class CommentsController implements vscode.Disposable {
           }
         }
 
-        // the same thread in the file of the workspace, when the branch is checked out
-        if (data.side !== 'RIGHT' || !checkout || file.status === 'removed') continue
-        const localUri = vscode.Uri.file(join(checkout.rootPath, file.path))
-        if (!mappers.has(file.path)) {
-          mappers.set(file.path, await this.getLocalMapper(detail, file, localUri))
-        }
-        const mapper = mappers.get(file.path)
-        if (!mapper) continue
+        places.push({ uri: toDocUri(ref), range, prKey, data })
 
-        if (endLine === undefined || startLine === undefined) {
-          add({ uri: localUri, range: undefined, prKey, data })
-          continue
+        const [main, ...others] = places
+        if (main) add(main)
+        for (const place of others) {
+          if (openUris.has(place.uri.toString())) add(place)
         }
-        const mappedEnd = mapper.toTarget(endLine)
-        if (mappedEnd === undefined) continue
-        const mappedStart = mapper.toTarget(startLine) ?? mappedEnd
-        add({ uri: localUri, range: toRange(mappedStart, mappedEnd), prKey, data })
       }
     }
 
