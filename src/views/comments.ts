@@ -173,6 +173,7 @@ export class CommentsController implements vscode.Disposable {
       this.controller,
       store.onDidChangeDetail(() => this.reconcileSoon.call()),
       store.onDidChangeLists(() => this.reconcileSoon.call()),
+      store.onDidChangeFocus(() => this.reconcileSoon.call()),
       services.lineReviews.onDidChange(() => this.reconcileSoon.call()),
       services.keptComments.onDidChange(() => this.reconcileSoon.call()),
       vscode.workspace.onDidSaveTextDocument((document) => {
@@ -390,10 +391,14 @@ export class CommentsController implements vscode.Disposable {
       desired.set(`${item.data.id}|${item.uri.toString()}`, item)
     }
     const shown = shownUris()
+    // the pull requests of the current branches; the others that are loaded
+    // were opened before, so their threads are only where an editor shows them
+    const current = new Set([store.focusedKey, ...store.getCheckedOutKeys()])
 
     for (const prKey of store.getLoadedKeys()) {
       const detail = store.getDetail(prKey)
       if (!detail) continue
+      const isCurrent = current.has(prKey)
       this.services.keptComments.retainPending(prKey, detail)
       const checkout = store.getCheckoutOf(prKey)
       const mappers = new Map<string, LineMapper | undefined>()
@@ -418,6 +423,7 @@ export class CommentsController implements vscode.Disposable {
         // The places of the thread, the main one first. The Comments panel
         // lists every place, so a thread is only where an editor shows it, or
         // in its main place when none does, otherwise it is listed twice.
+        // A pull request that is not current has no main place.
         const places: DesiredThread[] = []
 
         // the file of the workspace, when the branch is checked out
@@ -460,7 +466,8 @@ export class CommentsController implements vscode.Disposable {
         places.push({ uri: toDocUri(ref), range, prKey, data })
 
         const inEditors = places.filter((place) => shown.has(place.uri.toString()))
-        for (const place of inEditors.length > 0 ? inEditors : places.slice(0, 1)) add(place)
+        const fallback = isCurrent ? places.slice(0, 1) : []
+        for (const place of inEditors.length > 0 ? inEditors : fallback) add(place)
       }
     }
 
