@@ -38,10 +38,10 @@ class PrComment implements vscode.Comment {
   constructor(
     readonly prKey: string,
     readonly data: ReviewComment,
-    kept: boolean,
+    readonly kept: boolean,
     readonly thread: () => vscode.CommentThread | undefined,
   ) {
-    this.body = new vscode.MarkdownString(data.body)
+    this.body = this.preview(data.body)
     this.author = {
       name: data.author?.login ?? 'ghost',
       iconPath: data.author?.avatarUrl ? vscode.Uri.parse(data.author.avatarUrl) : undefined,
@@ -60,6 +60,11 @@ class PrComment implements vscode.Comment {
       : 'Pending'
     const time = Date.parse(data.createdAt)
     this.timestamp = Number.isNaN(time) ? undefined : new Date(time)
+  }
+
+  /** The body that is shown; a kept comment starts with a mark, also in the Comments panel */
+  preview(text: string): vscode.MarkdownString {
+    return new vscode.MarkdownString(this.kept ? `✅ **Kept** · ${text}` : text)
   }
 }
 
@@ -116,6 +121,33 @@ function mapToDocument(ranges: readonly LineRange[], mapper: LineMapper): vscode
 }
 
 /**
+ * The documents that the tabs show. The API does not tell the documents of a
+ * tab with several diffs (the stacked changes), so while one is open, the
+ * versions of the pull request that are loaded count as shown too.
+ */
+function shownUris(): Set<string> {
+  const uris = new Set<string>()
+  let hasUnknownTab = false
+  for (const tab of vscode.window.tabGroups.all.flatMap((group) => group.tabs)) {
+    const { input } = tab
+    if (input instanceof vscode.TabInputText) {
+      uris.add(input.uri.toString())
+    } else if (input instanceof vscode.TabInputTextDiff) {
+      uris.add(input.original.toString())
+      uris.add(input.modified.toString())
+    } else if (input === undefined) {
+      hasUnknownTab = true
+    }
+  }
+  if (hasUnknownTab) {
+    for (const document of vscode.workspace.textDocuments) {
+      if (document.uri.scheme === GHPR_SCHEME) uris.add(document.uri.toString())
+    }
+  }
+  return uris
+}
+
+/**
  * Shows the review threads of the loaded pull requests in the editors and
  * creates, edits and resolves them. The threads are a projection of the store:
  * after every change they are reconciled with what GitHub has.
@@ -146,7 +178,10 @@ export class CommentsController implements vscode.Disposable {
       vscode.workspace.onDidSaveTextDocument((document) => {
         if (this.findLocalFile(document.uri)) this.reconcileSoon.call()
       }),
-      // the threads on the versions of the pull request follow their documents
+      // the threads follow the editors (see `shownUris`)
+      vscode.window.tabGroups.onDidChangeTabs((event) => {
+        if (event.opened.length > 0 || event.closed.length > 0) this.reconcileSoon.call()
+      }),
       vscode.workspace.onDidOpenTextDocument((document) => {
         if (document.uri.scheme === GHPR_SCHEME) this.reconcileSoon.call()
       }),
@@ -182,6 +217,15 @@ export class CommentsController implements vscode.Disposable {
       ),
       vscode.commands.registerCommand('ghPrReview.comment.discard', (arg: unknown) =>
         this.discardComment(arg),
+      ),
+      vscode.commands.registerCommand('ghPrReview.comment.keepThread', (arg: unknown) =>
+        this.setThreadKept(arg, true),
+      ),
+      vscode.commands.registerCommand('ghPrReview.comment.unkeepThread', (arg: unknown) =>
+        this.setThreadKept(arg, false),
+      ),
+      vscode.commands.registerCommand('ghPrReview.comment.discardThread', (arg: unknown) =>
+        this.discardThread(arg),
       ),
       vscode.commands.registerCommand('ghPrReview.comment.save', (arg: unknown) =>
         this.saveEdit(arg),
@@ -345,9 +389,7 @@ export class CommentsController implements vscode.Disposable {
     const add = (item: DesiredThread) => {
       desired.set(`${item.data.id}|${item.uri.toString()}`, item)
     }
-    const openUris = new Set(
-      vscode.workspace.textDocuments.map((document) => document.uri.toString()),
-    )
+    const shown = shownUris()
 
     for (const prKey of store.getLoadedKeys()) {
       const detail = store.getDetail(prKey)
@@ -374,8 +416,8 @@ export class CommentsController implements vscode.Disposable {
           : undefined
 
         // The places of the thread, the main one first. The Comments panel
-        // lists every place, so the others exist only while their document
-        // is open, otherwise each thread would be listed twice.
+        // lists every place, so a thread is only where an editor shows it, or
+        // in its main place when none does, otherwise it is listed twice.
         const places: DesiredThread[] = []
 
         // the file of the workspace, when the branch is checked out
@@ -417,11 +459,8 @@ export class CommentsController implements vscode.Disposable {
 
         places.push({ uri: toDocUri(ref), range, prKey, data })
 
-        const [main, ...others] = places
-        if (main) add(main)
-        for (const place of others) {
-          if (openUris.has(place.uri.toString())) add(place)
-        }
+        const inEditors = places.filter((place) => shown.has(place.uri.toString()))
+        for (const place of inEditors.length > 0 ? inEditors : places.slice(0, 1)) add(place)
       }
     }
 
@@ -445,19 +484,25 @@ export class CommentsController implements vscode.Disposable {
     thread.comments = data.comments.map(
       (comment) => new PrComment(item.prKey, comment, isKept(comment), () => thread),
     )
+    // a thread whose pending comments are all kept is shown as resolved, so the
+    // Comments panel marks it and its filter can hide the decided ones
+    const allKept = pending.length > 0 && pending.every(isKept)
     thread.state =
-      data.isResolved ?
+      data.isResolved || allKept ?
         vscode.CommentThreadState.Resolved
       : vscode.CommentThreadState.Unresolved
     thread.canReply = data.canReply
     thread.label =
       data.isResolved ? 'Resolved'
-      : pending.length > 0 && pending.every(isKept) ? 'Pending review · Kept'
+      : allKept ? 'Pending review · Kept'
       : pending.length > 0 ? 'Pending review'
       : undefined
     thread.contextValue = [
       !data.isResolved && data.canResolve ? 'canResolve' : '',
       data.isResolved && data.canUnresolve ? 'canUnresolve' : '',
+      pending.length > 0 ? 'hasPending' : '',
+      allKept ? 'allKept' : '',
+      pending.some((comment) => !isKept(comment)) ? 'hasUnkept' : '',
     ]
       .filter(Boolean)
       .join(' ')
@@ -644,7 +689,7 @@ export class CommentsController implements vscode.Disposable {
 
   private cancelEdit(arg: unknown): void {
     if (!(arg instanceof PrComment)) return
-    arg.body = new vscode.MarkdownString(arg.data.body)
+    arg.body = arg.preview(arg.data.body)
     arg.mode = vscode.CommentMode.Preview
     this.refreshThread(arg)
     this.reconcileSoon.call()
@@ -656,7 +701,7 @@ export class CommentsController implements vscode.Disposable {
     if (!text.trim()) return
 
     try {
-      arg.body = new vscode.MarkdownString(text)
+      arg.body = arg.preview(text)
       arg.mode = vscode.CommentMode.Preview
       this.refreshThread(arg)
       await this.services.store.editComment(arg.prKey, arg.data.id, text)
@@ -671,6 +716,50 @@ export class CommentsController implements vscode.Disposable {
   private setKept(arg: unknown, kept: boolean): void {
     if (!(arg instanceof PrComment) || !arg.data.isPending) return
     this.services.keptComments.setKept(arg.prKey, arg.data.id, kept)
+  }
+
+  /** The pending comments of the thread of a reply box */
+  private pendingOfThread(
+    arg: unknown,
+  ): { prKey: string; comments: ReviewComment[] } | undefined {
+    if (!isCommentReply(arg)) return undefined
+    const info = this.threadInfo.get(arg.thread)
+    if (!info) return undefined
+    const data = this.services.store
+      .getDetail(info.prKey)
+      ?.threads.find((item) => item.id === info.threadId)
+    if (!data) return undefined
+    return {
+      prKey: info.prKey,
+      comments: data.comments.filter((comment) => comment.isPending),
+    }
+  }
+
+  private setThreadKept(arg: unknown, kept: boolean): void {
+    const pending = this.pendingOfThread(arg)
+    if (!pending) return
+    for (const comment of pending.comments) {
+      this.services.keptComments.setKept(pending.prKey, comment.id, kept)
+    }
+  }
+
+  private async discardThread(arg: unknown): Promise<void> {
+    const pending = this.pendingOfThread(arg)
+    if (!pending) return
+    try {
+      await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: 'Discarding comments…' },
+        async () => {
+          for (const comment of pending.comments) {
+            await this.services.store.deleteComment(pending.prKey, comment.id)
+          }
+        },
+      )
+    } catch (error) {
+      void vscode.window.showErrorMessage(
+        `Could not discard the comments: ${errorMessage(error)}`,
+      )
+    }
   }
 
   /** A pending comment is not published yet, so it goes without asking */

@@ -361,6 +361,21 @@
         "icon": "$(close)"
       },
       {
+        "command": "ghPrReview.comment.keepThread",
+        "title": "Keep",
+        "category": "GH PR Review"
+      },
+      {
+        "command": "ghPrReview.comment.unkeepThread",
+        "title": "Undo Keep",
+        "category": "GH PR Review"
+      },
+      {
+        "command": "ghPrReview.comment.discardThread",
+        "title": "Discard",
+        "category": "GH PR Review"
+      },
+      {
         "command": "ghPrReview.comment.save",
         "title": "Save",
         "category": "GH PR Review"
@@ -479,6 +494,18 @@
         },
         {
           "command": "ghPrReview.comment.discard",
+          "when": "false"
+        },
+        {
+          "command": "ghPrReview.comment.keepThread",
+          "when": "false"
+        },
+        {
+          "command": "ghPrReview.comment.unkeepThread",
+          "when": "false"
+        },
+        {
+          "command": "ghPrReview.comment.discardThread",
           "when": "false"
         },
         {
@@ -752,6 +779,21 @@
           "command": "ghPrReview.comment.addToReview",
           "when": "commentController == ghPrReview && ghPrReview.hasPendingReview",
           "group": "inline@1"
+        },
+        {
+          "command": "ghPrReview.comment.keepThread",
+          "when": "commentController == ghPrReview && commentThread =~ /\\bhasUnkept\\b/",
+          "group": "inline@3"
+        },
+        {
+          "command": "ghPrReview.comment.unkeepThread",
+          "when": "commentController == ghPrReview && commentThread =~ /\\ballKept\\b/",
+          "group": "inline@3"
+        },
+        {
+          "command": "ghPrReview.comment.discardThread",
+          "when": "commentController == ghPrReview && commentThread =~ /\\bhasPending\\b/",
+          "group": "inline@4"
         }
       ],
       "comments/commentThread/title": [
