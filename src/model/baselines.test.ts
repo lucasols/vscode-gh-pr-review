@@ -6,6 +6,7 @@ import {
   markViewedBaselines,
   reconcileBaselines,
   removeBaselines,
+  withMergeBase,
   type BaselineMap,
   type BaselineStorage,
 } from './baselines'
@@ -29,12 +30,15 @@ describe('reconcileBaselines', () => {
       current: {},
       files: [file('a.ts', 'VIEWED', 'blob-a'), file('b.ts', 'UNVIEWED', 'blob-b')],
       headSha: 'head-1',
+      mergeBase: 'base-1',
       headFirstSeenAt: T0,
       now: T0,
     })
 
     expect(result.changed).toBe(true)
-    expect(result.next).toEqual({ 'a.ts': { blob: 'blob-a', commit: 'head-1', at: T0 } })
+    expect(result.next).toEqual({
+      'a.ts': { blob: 'blob-a', commit: 'head-1', mergeBase: 'base-1', at: T0 },
+    })
   })
 
   test('keeps the baseline when the file changes and GitHub dismisses the viewed state', () => {
@@ -43,6 +47,7 @@ describe('reconcileBaselines', () => {
       current,
       files: [file('a.ts', 'DISMISSED', 'blob-a2')],
       headSha: 'head-2',
+      mergeBase: 'base-1',
       headFirstSeenAt: SETTLED,
       now: SETTLED + BASELINE_SETTLE_MS,
     })
@@ -57,6 +62,7 @@ describe('reconcileBaselines', () => {
       current,
       files: [file('a.ts', 'VIEWED', 'blob-a2')],
       headSha: 'head-2',
+      mergeBase: 'base-1',
       headFirstSeenAt: SETTLED,
       now: SETTLED + 1000,
     })
@@ -72,26 +78,48 @@ describe('reconcileBaselines', () => {
       current,
       files: [file('a.ts', 'VIEWED', 'blob-a2')],
       headSha: 'head-2',
+      mergeBase: 'base-1',
       headFirstSeenAt: SETTLED,
       now,
     })
 
     expect(result.changed).toBe(true)
-    expect(result.next).toEqual({ 'a.ts': { blob: 'blob-a2', commit: 'head-2', at: now } })
+    expect(result.next).toEqual({
+      'a.ts': { blob: 'blob-a2', commit: 'head-2', mergeBase: 'base-1', at: now },
+    })
   })
 
   test('does nothing when the viewed file did not change', () => {
-    const current: BaselineMap = { 'a.ts': { blob: 'blob-a', commit: 'head-1', at: T0 } }
+    const current: BaselineMap = {
+      'a.ts': { blob: 'blob-a', commit: 'head-1', mergeBase: 'base-0', at: T0 },
+    }
     const result = reconcileBaselines({
       current,
       files: [file('a.ts', 'VIEWED', 'blob-a')],
       headSha: 'head-2',
+      mergeBase: 'base-1',
       headFirstSeenAt: T0,
       now: SETTLED * 2,
     })
 
     expect(result.changed).toBe(false)
     expect(result.next).toEqual(current)
+  })
+
+  test('adds the merge base to an older baseline of a file that is still viewed', () => {
+    const result = reconcileBaselines({
+      current: { 'a.ts': { blob: 'blob-a', commit: 'head-1', at: T0 } },
+      files: [file('a.ts', 'VIEWED', 'blob-a')],
+      headSha: 'head-2',
+      mergeBase: 'base-1',
+      headFirstSeenAt: T0,
+      now: SETTLED,
+    })
+
+    expect(result.changed).toBe(true)
+    expect(result.next).toEqual({
+      'a.ts': { blob: 'blob-a', commit: 'head-1', mergeBase: 'base-1', at: T0 },
+    })
   })
 
   test('drops the baselines of files that left the pull request', () => {
@@ -102,6 +130,7 @@ describe('reconcileBaselines', () => {
       },
       files: [file('a.ts', 'VIEWED', 'blob-a')],
       headSha: 'head-2',
+      mergeBase: 'base-1',
       headFirstSeenAt: T0,
       now: SETTLED,
     })
@@ -115,6 +144,7 @@ describe('reconcileBaselines', () => {
       current: {},
       files: [file('old.ts', 'VIEWED', undefined, 'removed')],
       headSha: 'head-1',
+      mergeBase: 'base-1',
       headFirstSeenAt: T0,
       now: T0,
     })
@@ -126,6 +156,7 @@ describe('reconcileBaselines', () => {
       current: {},
       files: [file('a.ts', 'VIEWED', undefined)],
       headSha: 'head-1',
+      mergeBase: 'base-1',
       headFirstSeenAt: T0,
       now: T0,
     })
@@ -172,16 +203,29 @@ test('markViewedBaselines and removeBaselines', () => {
       { path: 'a.ts', blob: 'blob-a' },
       { path: 'unknown.ts', blob: undefined },
     ],
-    'head-1',
+    { sha: 'head-1', mergeBase: 'base-1' },
     T0,
   )
   expect(marked).toEqual({
     'keep.ts': { blob: 'k', commit: 'head-0', at: 1 },
-    'a.ts': { blob: 'blob-a', commit: 'head-1', at: T0 },
+    'a.ts': { blob: 'blob-a', commit: 'head-1', mergeBase: 'base-1', at: T0 },
   })
   expect(removeBaselines(marked, ['a.ts', 'missing.ts'])).toEqual({
     'keep.ts': { blob: 'k', commit: 'head-0', at: 1 },
   })
+})
+
+test('withMergeBase fills the baselines of a commit that have none', () => {
+  const current: BaselineMap = {
+    'a.ts': { blob: 'a', commit: 'head-1', at: 1 },
+    'b.ts': { blob: 'b', commit: 'head-1', mergeBase: 'base-0', at: 1 },
+    'c.ts': { blob: 'c', commit: 'head-2', at: 1 },
+  }
+  expect(withMergeBase(current, 'head-1', 'base-1')).toEqual({
+    ...current,
+    'a.ts': { blob: 'a', commit: 'head-1', mergeBase: 'base-1', at: 1 },
+  })
+  expect(withMergeBase(current, 'head-3', 'base-1')).toBeUndefined()
 })
 
 describe('BaselineStore', () => {

@@ -165,6 +165,7 @@ function createHarness() {
     disableAutoMerge: vi.fn<StoreApi['disableAutoMerge']>(() => Promise.resolve()),
     fetchCommits: vi.fn<StoreApi['fetchCommits']>(unused),
     fetchCommitsTouchingPath: vi.fn<StoreApi['fetchCommitsTouchingPath']>(unused),
+    fetchMergeBase: vi.fn<StoreApi['fetchMergeBase']>(() => Promise.resolve('merge-base-0')),
     deleteReview: vi.fn<StoreApi['deleteReview']>(unused),
     updateComment: vi.fn<StoreApi['updateComment']>(unused),
     deleteComment: vi.fn<StoreApi['deleteComment']>(unused),
@@ -206,6 +207,7 @@ function createHarness() {
 
   return {
     store,
+    data,
     /** A new window on the same workspace, with what the last one persisted */
     restart: createStore,
     api,
@@ -599,8 +601,35 @@ describe('setViewed', () => {
     expect(h.store.getBaselines(KEY)['a.ts']).toMatchObject({
       blob: 'blob-a1',
       commit: 'head-1',
+      mergeBase: 'merge-base-1',
     })
     expect(h.notifications).toEqual([])
+  })
+
+  test('a baseline recorded without its merge base gets it from GitHub once the file changes', async () => {
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    // like a baseline that was stored by an older version of the extension
+    h.data.set(`baselines:v1:${KEY}`, {
+      updatedAt: 1,
+      files: { 'a.ts': { blob: 'blob-a1', commit: 'head-1', at: 1 } },
+    })
+
+    h.advance(60_000)
+    h.push('head-2', { 'a.ts': 'blob-a2' })
+    await h.store.refreshDetail(KEY)
+
+    expect(h.api.fetchMergeBase).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 150 }),
+      'base-1',
+      'head-1',
+    )
+    expect(h.store.getBaselines(KEY)['a.ts']).toMatchObject({
+      blob: 'blob-a1',
+      mergeBase: 'merge-base-0',
+    })
+
+    await h.store.refreshDetail(KEY)
+    expect(h.api.fetchMergeBase).toHaveBeenCalledTimes(1)
   })
 
   test('skips the files that already have the wanted state', async () => {

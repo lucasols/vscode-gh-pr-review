@@ -87,7 +87,7 @@ export class ChangeClassifier {
     if (sinceViewed) {
       before = viewedDocRef(detail, file, baseline)
       if (before.side === 'empty') return 'relevant'
-      key = `${baseline.blob}>${headBlob}`
+      key = `${baseline.blob}:${before.fromBase ?? ''}>${before.toBase ?? ''}>${headBlob}`
     } else {
       // the patch rules out most files without reading their content
       if (!patchMayBeImportOnly(file.patch)) return 'relevant'

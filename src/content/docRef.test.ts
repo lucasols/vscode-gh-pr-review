@@ -126,3 +126,29 @@ test('the viewed side reads the blob of the baseline', () => {
     viewedDocRef(fullDetail(), file(), { blob: 'removed', commit: 'head-0', at: 1 }).side,
   ).toBe('empty')
 })
+
+test('the viewed side gets the changes of the base when the merge base moved', () => {
+  const renamed = file({ status: 'renamed', previousPath: 'src/old.ts' })
+  expect(
+    viewedDocRef(fullDetail(), renamed, {
+      blob: 'blob-0',
+      commit: 'head-0',
+      mergeBase: 'merge-base-0',
+      at: 1,
+    }),
+  ).toMatchObject({
+    side: 'viewed',
+    blob: 'blob-0',
+    srcPath: 'src/old.ts',
+    fromBase: 'merge-base-0',
+    toBase: 'merge-base-1',
+  })
+
+  const sameBase = viewedDocRef(fullDetail(), file(), {
+    blob: 'blob-0',
+    commit: 'head-0',
+    mergeBase: 'merge-base-1',
+    at: 1,
+  })
+  expect(sameBase.fromBase).toBeUndefined()
+})

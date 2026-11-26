@@ -259,7 +259,7 @@ export class LineReviews {
     let before: DocRef
     if (this.deps.preferSinceViewed() && isChangedSinceViewed(file, baseline)) {
       before = viewedDocRef(detail, file, baseline)
-      changedKey = `${headBlob}<viewed:${baseline.blob}`
+      changedKey = `${headBlob}<viewed:${baseline.blob}:${before.fromBase ?? ''}>${before.toBase ?? ''}`
     } else {
       before = baseDocRef(detail, file)
       changedKey = `${headBlob}<base:${detail.mergeBaseOid}:${file.previousPath ?? file.path}`

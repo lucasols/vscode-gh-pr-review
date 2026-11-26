@@ -64,6 +64,11 @@ extension remembers that version for each file. Then:
 - `Open Changes Since Commit…` in the context menu compares with any commit of
   the pull request, for files that do not have a viewed version
 
+When the base branch was merged into the pull request after a file was viewed,
+the changes that came from the base are applied to the viewed version first,
+so the diff shows only the changes of the pull request. Where a change of the
+base touches a change of the pull request, it stays in the diff.
+
 The viewed versions are stored on this machine. A file that was marked as
 viewed on github.com gets its version the next time the extension sees it as
 viewed, so keep VS Code open on the pull request, or mark files as viewed here.

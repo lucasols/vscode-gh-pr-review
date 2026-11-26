@@ -12,6 +12,12 @@ const baselineSchema = z.object({
   blob: z.string(),
   /** Head commit of the pull request when the baseline was recorded */
   commit: z.string(),
+  /**
+   * The commit that the diff of the pull request started from, so that the
+   * changes of a later merge of the base branch can be told apart. Missing in
+   * the baselines that were recorded before it was stored.
+   */
+  mergeBase: z.string().optional(),
   at: z.number(),
 })
 
@@ -37,11 +43,13 @@ export function reconcileBaselines(args: {
   current: BaselineMap
   files: readonly FileForBaseline[]
   headSha: string
+  /** The merge base of the head commit */
+  mergeBase: string
   /** When this head commit was first seen */
   headFirstSeenAt: number
   now: number
 }): { next: BaselineMap; changed: boolean } {
-  const { current, files, headSha, headFirstSeenAt, now } = args
+  const { current, files, headSha, mergeBase, headFirstSeenAt, now } = args
   const next: BaselineMap = {}
   let changed = false
   const headSettled = now - headFirstSeenAt >= BASELINE_SETTLE_MS
@@ -52,7 +60,13 @@ export function reconcileBaselines(args: {
 
     if (file.viewedState === 'VIEWED' && blob !== undefined) {
       if (!existing || (existing.blob !== blob && headSettled)) {
-        next[file.path] = { blob, commit: headSha, at: now }
+        next[file.path] = { blob, commit: headSha, mergeBase, at: now }
+        changed = true
+        continue
+      }
+      // the viewed content is the current one, so it belongs to this merge base
+      if (existing.blob === blob && existing.mergeBase === undefined) {
+        next[file.path] = { ...existing, mergeBase }
         changed = true
         continue
       }
@@ -71,13 +85,18 @@ export function reconcileBaselines(args: {
 export function markViewedBaselines(
   current: BaselineMap,
   files: readonly { path: string; blob: string | undefined }[],
-  headSha: string,
+  head: { sha: string; mergeBase: string },
   now: number,
 ): BaselineMap {
   const next = { ...current }
   for (const file of files) {
     if (file.blob === undefined) continue
-    next[file.path] = { blob: file.blob, commit: headSha, at: now }
+    next[file.path] = {
+      blob: file.blob,
+      commit: head.sha,
+      mergeBase: head.mergeBase,
+      at: now,
+    }
   }
   return next
 }
@@ -102,6 +121,24 @@ export function isChangedSinceViewed(
   if (!baseline || file.viewedState === 'VIEWED') return false
   const blob = headBlobId(file)
   return blob !== undefined && blob !== baseline.blob
+}
+
+/**
+ * Adds the merge base to the baselines of a commit that were recorded
+ * without it. Returns undefined when none of them needed it.
+ */
+export function withMergeBase(
+  current: BaselineMap,
+  commit: string,
+  mergeBase: string,
+): BaselineMap | undefined {
+  let next: BaselineMap | undefined
+  for (const [path, baseline] of Object.entries(current)) {
+    if (baseline.commit !== commit || baseline.mergeBase !== undefined) continue
+    next ??= { ...current }
+    next[path] = { ...baseline, mergeBase }
+  }
+  return next
 }
 
 export type BaselineStorage = RecordStorage

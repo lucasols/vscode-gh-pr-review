@@ -26,6 +26,14 @@ const docRefSchema = z.object({
   /** Content addressed by the path in a commit */
   commit: z.string().optional(),
   srcPath: z.string().optional(),
+  /**
+   * For `viewed`: the merge base when the file was viewed and the current
+   * one. The changes of the base between them (at `srcPath`) are applied to
+   * the viewed version, so a merge of the base branch is not shown as a
+   * change since viewed.
+   */
+  fromBase: z.string().optional(),
+  toBase: z.string().optional(),
 })
 
 export type DocRef = z.infer<typeof docRefSchema>
@@ -40,6 +48,8 @@ export function encodeDocRef(ref: DocRef): string {
     blob: ref.blob,
     commit: ref.commit,
     srcPath: ref.srcPath,
+    fromBase: ref.fromBase,
+    toBase: ref.toBase,
   })
 }
 
@@ -85,10 +95,22 @@ export function baseDocRef(detail: PrDetail, file: PrFile): DocRef {
   }
 }
 
-/** The version of the file that was marked as viewed */
+/**
+ * The version of the file that was marked as viewed. When the base branch was
+ * merged into the pull request since then, the changes that came with it are
+ * applied, so that only the changes of the pull request remain.
+ */
 export function viewedDocRef(detail: PrDetail, file: PrFile, baseline: Baseline): DocRef {
   if (baseline.blob === REMOVED_BLOB) return { ...base(detail, file), side: 'empty' }
-  return { ...base(detail, file), side: 'viewed', blob: baseline.blob }
+  const viewed: DocRef = { ...base(detail, file), side: 'viewed', blob: baseline.blob }
+  const { mergeBase } = baseline
+  if (mergeBase === undefined || mergeBase === detail.mergeBaseOid) return viewed
+  return {
+    ...viewed,
+    srcPath: file.previousPath ?? file.path,
+    fromBase: mergeBase,
+    toBase: detail.mergeBaseOid,
+  }
 }
 
 /**

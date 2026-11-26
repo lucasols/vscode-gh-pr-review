@@ -120,3 +120,35 @@ test('a path that is missing in a commit that exists locally is empty, without a
   expect((await service.read(commitRef)).byteLength).toBe(0)
   expect(source.readFileAtCommit).not.toHaveBeenCalled()
 })
+
+test('a viewed version on a newer base gets the changes of the base', async () => {
+  const files: Record<string, string> = {
+    'blob:viewed': 'a\nB (pr)\nc\nd\ne\n',
+    'old:a.ts': 'a\nb\nc\nd\ne\n',
+    'new:a.ts': 'a\nb\nc\nd\nE (base)\n',
+  }
+  const source = {
+    readBlob: vi.fn<ContentSource['readBlob']>((_repo, sha) =>
+      Promise.resolve(text(files[`blob:${sha}`] ?? '')),
+    ),
+    readFileAtCommit: vi.fn<ContentSource['readFileAtCommit']>((_repo, commit, path) =>
+      Promise.resolve(text(files[`${commit}:${path}`] ?? '')),
+    ),
+  }
+  const service = new ContentService(source, noLocalGit, cacheDir)
+  const ref: DocRef = {
+    repo: 'acme/app',
+    pr: 1,
+    path: 'a.ts',
+    side: 'viewed',
+    blob: 'viewed',
+    srcPath: 'a.ts',
+    fromBase: 'old',
+    toBase: 'new',
+  }
+
+  expect(await service.readText(ref)).toBe('a\nB (pr)\nc\nd\nE (base)\n')
+  expect(await service.readText({ ...ref, fromBase: undefined, toBase: undefined })).toBe(
+    'a\nB (pr)\nc\nd\ne\n',
+  )
+})

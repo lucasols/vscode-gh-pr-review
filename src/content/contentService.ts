@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { applyBaseChanges } from '../util/baseChanges'
 import { parseRepoKey } from '../util/remoteUrl'
 import type { DocRef } from './docRef'
 
@@ -44,9 +45,25 @@ export class ContentService {
 
   private static key(ref: DocRef): string | undefined {
     if (ref.side === 'empty') return undefined
+    if (ContentService.onNewBase(ref)) {
+      return `viewed:${ref.blob}:${ref.fromBase}>${ref.toBase}:${ref.srcPath}`
+    }
     if (ref.blob) return `blob:${ref.blob}`
     if (ref.commit && ref.srcPath) return `commit:${ref.commit}:${ref.srcPath}`
     return undefined
+  }
+
+  /** A viewed version that gets the changes of a newer base (see `viewedDocRef`) */
+  private static onNewBase(
+    ref: DocRef,
+  ): ref is DocRef & { blob: string; fromBase: string; toBase: string; srcPath: string } {
+    return (
+      ref.side === 'viewed' &&
+      ref.blob !== undefined &&
+      ref.fromBase !== undefined &&
+      ref.toBase !== undefined &&
+      ref.srcPath !== undefined
+    )
   }
 
   read(ref: DocRef): Promise<Uint8Array> {
@@ -87,6 +104,18 @@ export class ContentService {
   }
 
   private async load(ref: DocRef, key: string): Promise<Uint8Array> {
+    if (ContentService.onNewBase(ref)) {
+      const { fromBase, toBase, srcPath, ...plain } = ref
+      const [viewed, oldBase, newBase] = await Promise.all([
+        this.readText(plain),
+        this.readText({ ...plain, side: 'base', blob: undefined, commit: fromBase, srcPath }),
+        this.readText({ ...plain, side: 'base', blob: undefined, commit: toBase, srcPath }),
+      ])
+      const content = new TextEncoder().encode(applyBaseChanges(viewed, oldBase, newBase))
+      this.remember(key, content)
+      return content
+    }
+
     const diskPath = this.diskPath(key)
     try {
       const content = new Uint8Array(await readFile(diskPath))

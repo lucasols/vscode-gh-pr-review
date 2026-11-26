@@ -5,9 +5,11 @@ import { SerialTask, errorMessage } from '../util/async'
 import { Emitter, type Disposable } from '../util/emitter'
 import { repoKey, type RepoRef } from '../util/remoteUrl'
 import {
+  isChangedSinceViewed,
   markViewedBaselines,
   reconcileBaselines,
   removeBaselines,
+  withMergeBase,
   type BaselineMap,
   type BaselineStore,
 } from './baselines'
@@ -56,6 +58,7 @@ export type StoreApi = Pick<
   | 'fetchDetail'
   | 'fetchCommits'
   | 'fetchCommitsTouchingPath'
+  | 'fetchMergeBase'
   | 'setFilesViewed'
   | 'addThread'
   | 'addThreadReply'
@@ -155,6 +158,8 @@ export class PrStore {
   private readonly detailTasks = new Map<string, SerialTask>()
   private readonly diffCaches = new Map<string, DiffCache>()
   private readonly headSeen = new Map<string, { head: string; at: number }>()
+  /** `key|commit` of the viewed commits whose merge base was looked up */
+  private readonly mergeBaseLookups = new Set<string>()
   private readonly overrides = new Map<string, Map<string, ViewedOverride>>()
   private readonly watchers = new Map<string, number>()
 
@@ -530,6 +535,7 @@ export class PrStore {
       this.diffCaches.set(key, cache)
       this.setAuthFailed(false)
       this.applyDetail(key, detail)
+      await this.addMissingMergeBases(key, ref, detail)
     } catch (error) {
       if (error instanceof GitHubError && error.kind === 'auth') this.setAuthFailed(true)
       const message = errorMessage(error)
@@ -555,6 +561,7 @@ export class PrStore {
       current: this.deps.baselines.get(key),
       files: detail.files,
       headSha: head,
+      mergeBase: detail.mergeBaseOid,
       headFirstSeenAt: seen.at,
       now,
     })
@@ -567,6 +574,37 @@ export class PrStore {
     this.detailJson.set(key, json)
     this.details.set(key, detail)
     this.detailEmitter.fire(key)
+  }
+
+  /**
+   * The baselines that were recorded before their merge base was stored get
+   * it from GitHub, for the files that changed since they were viewed: the
+   * merge base of a viewed commit and the current base is the one that it
+   * had, since the base branch only moves forward.
+   */
+  private async addMissingMergeBases(key: string, ref: PrRef, detail: PrDetail): Promise<void> {
+    const baselines = this.deps.baselines.get(key)
+    const commits = new Set<string>()
+    for (const file of detail.files) {
+      const baseline = baselines[file.path]
+      if (baseline?.mergeBase !== undefined || !isChangedSinceViewed(file, baseline)) continue
+      if (!this.mergeBaseLookups.has(`${key}|${baseline.commit}`)) commits.add(baseline.commit)
+    }
+
+    for (const commit of commits) {
+      this.mergeBaseLookups.add(`${key}|${commit}`)
+      let mergeBase: string | undefined
+      try {
+        mergeBase = await this.deps.api.fetchMergeBase(ref, detail.baseRefOid, commit)
+      } catch (error) {
+        this.deps.log(`Could not find the merge base of ${commit} in ${key}: ${errorMessage(error)}`)
+      }
+      if (mergeBase === undefined) continue
+      const next = withMergeBase(this.deps.baselines.get(key), commit, mergeBase)
+      if (!next) continue
+      this.deps.baselines.set(key, next, this.deps.now())
+      this.detailEmitter.fire(key)
+    }
   }
 
   private requireDetail(key: string): PrDetail {
@@ -617,7 +655,12 @@ export class PrStore {
       this.deps.baselines.set(
         key,
         viewed ?
-          markViewedBaselines(baselines, marked, snapshotHead, now)
+          markViewedBaselines(
+            baselines,
+            marked,
+            { sha: snapshotHead, mergeBase: current.mergeBaseOid },
+            now,
+          )
         : removeBaselines(baselines, targetPaths),
         now,
       )

@@ -219,7 +219,8 @@ export class GitHubApi {
     return files
   }
 
-  private async fetchMergeBase(ref: PrRef, base: string, head: string): Promise<string> {
+  /** The merge base of two commits, undefined when GitHub does not know one of them */
+  async fetchMergeBase(ref: PrRef, base: string, head: string): Promise<string | undefined> {
     try {
       const data = await this.client.restJson(
         `/repos/${ref.owner}/${ref.name}/compare/${base}...${head}?per_page=1`,
@@ -227,7 +228,7 @@ export class GitHubApi {
       )
       return data.merge_base_commit.sha
     } catch (error) {
-      if (error instanceof GitHubError && error.kind === 'notFound') return base
+      if (error instanceof GitHubError && error.kind === 'notFound') return undefined
       throw error
     }
   }
@@ -297,7 +298,9 @@ export class GitHubApi {
       if (!diff) {
         const [restFiles, mergeBaseOid] = await Promise.all([
           this.fetchRestFiles(ref),
-          this.fetchMergeBase(ref, pr.baseRefOid, head),
+          this.fetchMergeBase(ref, pr.baseRefOid, head).then(
+            (mergeBase) => mergeBase ?? pr.baseRefOid,
+          ),
         ])
         if ((await this.fetchHead(ref)) !== head) continue
         diff = { key: cacheKey, restFiles, mergeBaseOid }
