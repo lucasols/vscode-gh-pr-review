@@ -176,8 +176,8 @@ export function registerCommands(
     })
     if (!choice) return
 
-    const needsBody =
-      choice.event === 'REQUEST_CHANGES' || (choice.event === 'COMMENT' && pending === undefined)
+    // GitHub needs a summary only when the review has nothing else to say
+    const needsBody = choice.event !== 'APPROVE' && !pending
     const body = await vscode.window.showInputBox({
       title: choice.label.replace(/\$\([^)]+\)\s*/, ''),
       prompt: needsBody ? 'Summary of the review' : 'Summary of the review (optional)',
