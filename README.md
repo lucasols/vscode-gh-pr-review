@@ -46,8 +46,9 @@ Pull Requests extension that is built around two things:
   resolve.
 - **Keep or discard pending comments**: each comment of a pending review has a
   Keep and a Discard button, and the reply box of its thread has them as
-  larger buttons. A kept comment starts with ✅ **Kept** and its thread shows
-  as resolved in the Comments panel. The kept state is stored only on this
+  larger buttons. A pending comment starts with ⏳ **Pending**, and a kept one
+  with ✅ **Kept**, also in the Comments panel, where the thread of a kept
+  one shows as resolved. The kept state is stored only on this
   machine. Submitting the review asks what to do with the comments that are
   not kept.
 - **Status bar**: the pull request of the checked-out branch. A click opens its

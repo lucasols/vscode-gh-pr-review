@@ -62,9 +62,14 @@ class PrComment implements vscode.Comment {
     this.timestamp = Number.isNaN(time) ? undefined : new Date(time)
   }
 
-  /** The body that is shown; a kept comment starts with a mark, also in the Comments panel */
+  /**
+   * The body that is shown. A pending comment starts with a mark, because the
+   * Comments panel shows only the author, the time and the body
+   */
   preview(text: string): vscode.MarkdownString {
-    return new vscode.MarkdownString(this.kept ? `✅ **Kept** · ${text}` : text)
+    if (!this.data.isPending) return new vscode.MarkdownString(text)
+    const mark = this.kept ? '✅ **Kept**' : '⏳ **Pending**'
+    return new vscode.MarkdownString(`${mark} · ${text}`)
   }
 }
 
