@@ -119,6 +119,11 @@ For a file that changed since it was viewed, only the changes made since then
 count. Each version of a file is marked at most once, so a file that you
 unmark stays unmarked.
 
+To mark them at once, run "Mark as Viewed by Kind…" from the `…` menu of the
+Changes view. It lists the kinds that the unviewed files have, with tests
+(`*.test.*`) and stories (`*.stories.*`), and marks the kinds you check. It
+remembers what you checked.
+
 ## Settings
 
 | Setting                                         | Default      | Description                                      |

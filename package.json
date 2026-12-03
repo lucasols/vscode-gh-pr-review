@@ -248,6 +248,12 @@
         "icon": "$(fold-up)"
       },
       {
+        "command": "ghPrReview.markKindsViewed",
+        "title": "Mark as Viewed by Kind…",
+        "category": "GH PR Review",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "ghPrReview.openAllChanges",
         "title": "Open All Changes",
         "category": "GH PR Review",
@@ -553,6 +559,10 @@
           "when": "ghPrReview.hasFocusedPr"
         },
         {
+          "command": "ghPrReview.markKindsViewed",
+          "when": "ghPrReview.hasFocusedPr"
+        },
+        {
           "command": "ghPrReview.submitReview",
           "when": "ghPrReview.hasFocusedPr"
         },
@@ -618,6 +628,11 @@
           "command": "ghPrReview.refresh",
           "when": "view == ghPrReview.changes",
           "group": "navigation@9"
+        },
+        {
+          "command": "ghPrReview.markKindsViewed",
+          "when": "view == ghPrReview.changes && ghPrReview.hasFocusedPr",
+          "group": "0_viewed@1"
         },
         {
           "command": "ghPrReview.submitReview",

@@ -18,6 +18,7 @@ import {
   type DiffMode,
 } from './views/diffOpener'
 import { warnAboutLocalChanges } from './views/localChanges'
+import { markKindsViewed } from './views/markKindsViewed'
 import type { OverviewPanels } from './views/overviewPanel'
 import { isListNode } from './views/prListView'
 import { settleUnkeptComments } from './views/pendingComments'
@@ -378,6 +379,11 @@ export function registerCommands(
     },
 
     'ghPrReview.openNextUnviewed': () => openNextUnviewed(),
+
+    'ghPrReview.markKindsViewed': async (arg) => {
+      const prKey = resolvePrKey(arg)
+      if (prKey && store.getDetail(prKey)) await markKindsViewed(services, prKey)
+    },
 
     'ghPrReview.openAllChanges': async () => {
       const prKey = store.focusedKey

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import type { DocRef } from '../content/docRef'
-import { ChangeClassifier } from './changeClassifier'
+import { ChangeClassifier, fileKindsOf } from './changeClassifier'
 import type { PrDetail, PrFile } from './types'
 
 const detail: PrDetail = {
@@ -199,4 +199,34 @@ test('content that cannot be read is treated as relevant', async () => {
   expect(classifier.classify(detail, file(), undefined)).toBeUndefined()
   await settled()
   expect(classifier.classify(detail, file(), undefined)).toBe('relevant')
+})
+
+test('classifyNow waits for the content to be analyzed', async () => {
+  const { classifier } = createClassifier({
+    'merge-base-1:src/a.ts': `import { a } from './a'\n${CODE}`,
+    'blob-2': `import { a } from './b'\n${CODE}`,
+    'merge-base-1:src/c.ts': CODE,
+    'blob-3': 'export const x = 2\n',
+  })
+  const other = file({
+    path: 'src/c.ts',
+    blobSha: 'blob-3',
+    patch: '@@ -1 +1 @@\n-import { c } from "./c"\n+import { c } from "./d"',
+  })
+
+  await expect(
+    Promise.all([
+      classifier.classifyNow(detail, file(), undefined),
+      classifier.classifyNow(detail, other, undefined),
+    ]),
+  ).resolves.toEqual(['importsOnly', 'relevant'])
+  await expect(
+    classifier.classifyNow(detail, file({ path: 'pnpm-lock.yaml' }), undefined),
+  ).resolves.toBe('lockfile')
+})
+
+test('a file can be of several kinds', () => {
+  expect(fileKindsOf('src/a.test.ts', 'importsOnly')).toEqual(['importsOnly', 'test'])
+  expect(fileKindsOf('src/Button.stories.tsx', 'relevant')).toEqual(['story'])
+  expect(fileKindsOf('src/a.ts', 'relevant')).toEqual([])
 })
