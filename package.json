@@ -950,6 +950,11 @@
           "default": false,
           "description": "Hide the files that are marked as viewed from the Changes view, so that only the files left to review are shown."
         },
+        "ghPrReview.closeUnrelatedTabsOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "When VS Code starts, close the restored tabs of pull requests that are not the pull request of the checked-out branch: their overviews, diffs and stacked changes."
+        },
         "ghPrReview.autoMarkNonRelevantChangesAsViewed": {
           "type": "array",
           "uniqueItems": true,

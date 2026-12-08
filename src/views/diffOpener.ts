@@ -11,6 +11,7 @@ import {
 } from '../content/docRef'
 import { toDocUri } from '../content/ghprFs'
 import { isChangedSinceViewed, type Baseline } from '../model/baselines'
+import { stackedChangesScope } from '../model/prTabs'
 import type { PrDetail, PrFile } from '../model/types'
 import type { Services } from '../services'
 import { gitBlobSha } from '../util/gitBlobHash'
@@ -117,9 +118,6 @@ function leftOf(
   return { ref: baseDocRef(detail, file), sinceViewed }
 }
 
-// VS Code appends the number of files to the title of the tab
-const STACKED_TITLE = /^(?:All|Unviewed) Changes in (.+?)(?: \([^()]*\))?$/
-
 /**
  * Opens the diffs of the given files stacked in one editor. Each file is
  * compared like a click on it does: a file that changed after it was viewed
@@ -158,7 +156,7 @@ export async function openStackedChanges(
   // the editor is a snapshot, so a new one replaces the one that is open
   const stale = vscode.window.tabGroups.all
     .flatMap((group) => group.tabs)
-    .filter((tab) => STACKED_TITLE.exec(tab.label)?.[1] === scope)
+    .filter((tab) => stackedChangesScope(tab.label) === scope)
   if (stale.length > 0) await vscode.window.tabGroups.close(stale, true)
 
   await vscode.commands.executeCommand(

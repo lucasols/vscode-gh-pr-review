@@ -223,6 +223,20 @@ export class PrStore {
     return keys
   }
 
+  /**
+   * The pull requests of the current branches, or `undefined` while the one
+   * of a branch is not known: before git found the repositories, and after a
+   * switch, also one made while the window was closed, until it is looked up.
+   */
+  getKnownBranchPrKeys(): string[] | undefined {
+    if (!this.gitReady || this.repos.length === 0) return undefined
+    const isKnown = this.repos.every(
+      (repo) =>
+        repo.branch === undefined || this.branchRecords.get(repo.rootPath)?.branch === repo.branch,
+    )
+    return isKnown ? this.branchPrKeys() : undefined
+  }
+
   /** Moves the focus away from a pull request that is not the one of a current branch */
   private syncFocus(): void {
     const keys = this.branchPrKeys()

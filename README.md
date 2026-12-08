@@ -21,6 +21,11 @@ Pull Requests extension that is built around two things:
   after a switch, also one made while the window was closed, it shows the pull
   request of the new branch, or nothing when the branch has none. To see
   another pull request here, check out its branch.
+- **Tabs of other branches are closed on startup**: when VS Code starts, the
+  restored tabs of pull requests that are not the one of the checked-out
+  branch (overviews, diffs and stacked changes) are closed, as soon as the
+  pull request of the branch is known. Turn it off with
+  `ghPrReview.closeUnrelatedTabsOnStartup`.
 - **Diffs**: against the merge base, like on GitHub. When the pull request is
   checked out, the right side is the file of the workspace, so it can be
   edited and has full language support.

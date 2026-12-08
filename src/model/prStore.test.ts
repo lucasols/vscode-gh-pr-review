@@ -571,6 +571,31 @@ describe('focus', () => {
       expect(store.focusedKey).toBeUndefined()
     })
 
+    test('the pull requests of the branches are known right away on the same branch', async () => {
+      h.store.setRepos([repo])
+      await h.store.refreshAll()
+
+      const store = h.restart()
+      expect(store.getKnownBranchPrKeys()).toBeUndefined()
+      store.setRepos([])
+      expect(store.getKnownBranchPrKeys()).toBeUndefined()
+      store.setRepos([repo])
+      expect(store.getKnownBranchPrKeys()).toEqual([KEY])
+    })
+
+    test('the pull requests of the branches are known after a switched branch is looked up', async () => {
+      h.store.setRepos([repo])
+      await h.store.refreshAll()
+
+      h.remote.branchPrs = []
+      const store = h.restart()
+      store.setRepos([main])
+      expect(store.getKnownBranchPrKeys()).toBeUndefined()
+
+      await store.refreshAll()
+      expect(store.getKnownBranchPrKeys()).toEqual([])
+    })
+
     test('a focus that was stored without the branch waits for the pull request of the branch', async () => {
       h.setPersistedFocus('acme/app#7')
 

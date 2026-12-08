@@ -20,7 +20,7 @@ import { buildOverviewState } from './overviewState'
 import { settleUnkeptComments } from './pendingComments'
 import { QuickAdd } from './quickAdd'
 
-const VIEW_TYPE = 'ghPrReview.overview'
+export const OVERVIEW_VIEW_TYPE = 'ghPrReview.overview'
 
 const MERGE_VERBS: Record<MergeMethod, string> = {
   MERGE: 'a merge commit',
@@ -84,7 +84,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
     this.quickAdd = new QuickAdd(store, () => this.postAll())
     this.issueRefs = new IssueRefs((refs) => store.fetchIssueRefs(refs))
     this.subscriptions.push(
-      vscode.window.registerWebviewPanelSerializer(VIEW_TYPE, this),
+      vscode.window.registerWebviewPanelSerializer(OVERVIEW_VIEW_TYPE, this),
       store.onDidChangeDetail((key) => this.post(key)),
       store.onDidChangeLists(() => this.postAll()),
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -104,7 +104,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
     }
 
     const panel = vscode.window.createWebviewPanel(
-      VIEW_TYPE,
+      OVERVIEW_VIEW_TYPE,
       panelTitle(prKey, undefined, this.services.store.findSummary(prKey)?.title),
       { viewColumn: vscode.ViewColumn.Active, preserveFocus: options.preserveFocus },
       this.webviewOptions(),

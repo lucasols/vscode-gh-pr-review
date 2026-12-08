@@ -30,6 +30,7 @@ import { createReviewedSource } from './views/reviewedVersion'
 import { OverviewPanels } from './views/overviewPanel'
 import { PrListView } from './views/prListView'
 import { PrStatusBar } from './views/statusBar'
+import { closeUnrelatedRestoredTabs } from './views/startupTabs'
 
 const FOCUS_KEY = 'focusedPr'
 const BRANCHES_KEY = 'branches'
@@ -133,6 +134,11 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     },
     openFile: (prKey, path) => openFileDiff(services, prKey, path, 'auto'),
   })
+
+  // before the store finds the branches, which is when the tabs get closed
+  if (config.closeUnrelatedTabsOnStartup()) {
+    context.subscriptions.push(closeUnrelatedRestoredTabs(store))
+  }
 
   context.subscriptions.push(
     auth,

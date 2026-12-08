@@ -75,6 +75,10 @@ export const config = {
     return get().get('defaultDiff') === 'full' ? 'full' : 'sinceViewed'
   },
 
+  closeUnrelatedTabsOnStartup(): boolean {
+    return get().get('closeUnrelatedTabsOnStartup') !== false
+  },
+
   useLocalFiles(): boolean {
     return get().get('useLocalFiles') !== false
   },
