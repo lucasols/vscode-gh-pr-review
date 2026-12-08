@@ -137,7 +137,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 
   // before the store finds the branches, which is when the tabs get closed
   if (config.closeUnrelatedTabsOnStartup()) {
-    context.subscriptions.push(closeUnrelatedRestoredTabs(store))
+    context.subscriptions.push(closeUnrelatedRestoredTabs(store, panels))
   }
 
   context.subscriptions.push(

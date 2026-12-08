@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { docRefPrKey } from '../content/docRef'
 import { fromDocUri } from '../content/ghprFs'
-import { logInfo } from '../log'
+import { logInfo, logWarn } from '../log'
 import type { PrStore } from '../model/prStore'
 import {
   isUnrelatedTab,
@@ -9,7 +9,7 @@ import {
   stackedChangesNumber,
   type TabPrs,
 } from '../model/prTabs'
-import { OVERVIEW_VIEW_TYPE } from './overviewPanel'
+import { OVERVIEW_VIEW_TYPE, type OverviewPanels } from './overviewPanel'
 
 /** After this, the tabs belong to the new session, so they are left alone */
 const GIVE_UP_MS = 60_000
@@ -56,7 +56,10 @@ function tabPrs(tab: vscode.Tab): TabPrs {
  * soon as the pull requests of the branches are known, so a branch that was
  * switched while the window was closed waits until its pull request is found.
  */
-export function closeUnrelatedRestoredTabs(store: PrStore): vscode.Disposable {
+export function closeUnrelatedRestoredTabs(
+  store: PrStore,
+  panels: OverviewPanels,
+): vscode.Disposable {
   const restored = new Set(allTabs().map(tabId))
   const subscriptions: vscode.Disposable[] = []
   let done = false
@@ -74,12 +77,27 @@ export function closeUnrelatedRestoredTabs(store: PrStore): vscode.Disposable {
     if (!related) return
     finish()
 
+    void close(related)
+  }
+
+  const close = async (related: readonly string[]) => {
     const unrelated = allTabs().filter(
       (tab) => restored.has(tabId(tab)) && isUnrelatedTab(tabPrs(tab), related),
     )
-    if (unrelated.length === 0) return
-    logInfo(`Closing ${unrelated.length} restored tabs of pull requests of other branches`)
-    void vscode.window.tabGroups.close(unrelated, true)
+    if (unrelated.length > 0) {
+      const labels = unrelated.map((tab) => tab.label).join(', ')
+      logInfo(`Closing the restored tabs of pull requests of other branches: ${labels}`)
+      try {
+        const closed = await vscode.window.tabGroups.close(unrelated, true)
+        if (!closed) logWarn('VS Code did not close all of them')
+      } catch (error) {
+        logWarn(`Could not close them: ${String(error)}`)
+      }
+    }
+
+    // the overview that VS Code restored can stay open after `close`
+    const disposed = panels.closeUnrelated(related)
+    if (disposed > 0) logInfo(`Closed ${disposed} restored overviews of other branches`)
   }
 
   const timer = setTimeout(finish, GIVE_UP_MS)

@@ -82,6 +82,8 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
   private readonly subscriptions: vscode.Disposable[] = []
   private readonly quickAdd: QuickAdd
   private readonly issueRefs: IssueRefs
+  /** Once the startup decided it, the pull requests whose restored tabs are kept */
+  private keepRestored: readonly string[] | undefined
 
   constructor(
     private readonly services: Services,
@@ -122,13 +124,34 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
   /** Restores a tab that was open when VS Code closed */
   deserializeWebviewPanel(panel: vscode.WebviewPanel, state: unknown): Thenable<void> {
     const parsed = overviewPersistedSchema.safeParse(state)
-    if (!parsed.success || this.panels.has(parsed.data.prKey)) {
+    const isUnrelated =
+      parsed.success &&
+      this.keepRestored !== undefined &&
+      !this.keepRestored.includes(parsed.data.prKey)
+    if (!parsed.success || isUnrelated || this.panels.has(parsed.data.prKey)) {
       panel.dispose()
       return Promise.resolve()
     }
     panel.webview.options = this.webviewOptions()
     this.attach(parsed.data.prKey, panel)
     return Promise.resolve()
+  }
+
+  /**
+   * Closes the tabs of the pull requests that are not `related`, also the
+   * ones of the last session that VS Code restores later. A tab that is
+   * restored is not always closed by `tabGroups.close`, but its panel can be
+   * disposed. Returns how many were closed.
+   */
+  closeUnrelated(related: readonly string[]): number {
+    this.keepRestored = related
+    let count = 0
+    for (const [key, open] of [...this.panels]) {
+      if (related.includes(key)) continue
+      open.panel.dispose()
+      count++
+    }
+    return count
   }
 
   private webviewOptions(): vscode.WebviewOptions {
