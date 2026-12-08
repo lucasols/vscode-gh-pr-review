@@ -152,7 +152,8 @@ const formActions = h('div', { class: 'form-actions' })
 
 let current: OverviewState | undefined
 let currentJson = ''
-let busyAction: string | undefined
+/** The actions that are running in the extension */
+let busyActions = new Set<string>()
 let selectedMergeMethod: OverviewState['defaultMergeMethod'] | undefined
 
 function actionButton(
@@ -169,11 +170,11 @@ function actionButton(
         options.attention ? 'attention'
         : options.primary ? 'primary'
         : undefined,
-      disabled: options.disabled === true || busyAction !== undefined,
+      disabled: options.disabled === true || isBlocked(),
       title: options.title,
       onclick: onClick,
     },
-    busyAction === action ? busyLabel : label,
+    busyActions.has(action) ? busyLabel : label,
   )
 }
 
@@ -193,6 +194,18 @@ const EDIT_FIELDS = {
     failure: 'Could not load the labels',
   },
 } as const
+
+const EDIT_ACTIONS = new Set<string>(
+  Object.values(EDIT_FIELDS).map((field) => field.action),
+)
+
+/**
+ * Whether an action is running that the buttons wait for. The edits of the
+ * reviewers and of the labels are queued by the extension, so they block nothing
+ */
+function isBlocked(): boolean {
+  return [...busyActions].some((action) => !EDIT_ACTIONS.has(action))
+}
 
 /** The dropdown of a section of the side bar, while it is open */
 let editor:
@@ -263,7 +276,9 @@ function renderDropdownList(): void {
     return
   }
   if (!editor.options) {
-    dropdownList.replaceChildren(note('Loading…'))
+    dropdownList.replaceChildren(
+      note(busyActions.has(texts.action) ? 'Saving the last change…' : 'Loading…'),
+    )
     return
   }
 
@@ -723,7 +738,7 @@ function renderMerge(state: OverviewState): void {
       element.selected = option === method
       select.append(element)
     }
-    select.disabled = busyAction !== undefined
+    select.disabled = isBlocked()
     select.addEventListener('change', () => {
       selectedMergeMethod = state.mergeMethods.find((option) => option === select.value)
     })
@@ -852,7 +867,7 @@ function renderSidebar(state: OverviewState): void {
             {
               class: 'link',
               'data-edit': edit.field,
-              disabled: busyAction !== undefined,
+              disabled: isBlocked(),
               title: edit.title,
               onclick: () => {
                 const isOpen = editor?.field === edit.field
@@ -860,7 +875,7 @@ function renderSidebar(state: OverviewState): void {
                 if (!isOpen) openEditor(edit.field)
               },
             },
-            busyAction === EDIT_FIELDS[edit.field].action ? 'Saving…' : 'Edit',
+            busyActions.has(EDIT_FIELDS[edit.field].action) ? 'Saving…' : 'Edit',
           ),
       ),
       ...children,
@@ -879,7 +894,7 @@ function renderSidebar(state: OverviewState): void {
         'button',
         {
           class: 'chip',
-          disabled: busyAction !== undefined,
+          disabled: isBlocked(),
           title,
           onclick: () => send({ type: 'quickAdd', field, keys }),
         },
@@ -1065,8 +1080,9 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
         message.error ? `Could not load the pull request: ${message.error}` : 'Loading…'
       return
     case 'busy':
-      busyAction = message.action
+      busyActions = new Set(message.actions)
       render()
+      renderDropdownList()
       return
     case 'done':
       if (message.action === 'comment' || message.action.startsWith('review')) {

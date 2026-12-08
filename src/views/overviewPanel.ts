@@ -13,7 +13,7 @@ import {
   type OverviewEditField,
   type ToWebviewMessage,
 } from '../shared/overviewProtocol'
-import { errorMessage } from '../util/async'
+import { TaskQueue, errorMessage } from '../util/async'
 import css from '../webview/overview.css'
 import { loadLabelEdit, loadReviewerEdit, type EditSession } from './editOptions'
 import { buildOverviewState } from './overviewState'
@@ -40,6 +40,13 @@ type OpenPanel = {
   ready: boolean
   /** The dropdown that is open in the page, with what its options stand for */
   edit: { field: OverviewEditField; session: EditSession | undefined } | undefined
+  /** How many times each action is running */
+  running: Map<string, number>
+  /**
+   * The saves of each section, one after another. A save of one section does
+   * not wait for the other one, so the user can edit both at once
+   */
+  saves: Record<OverviewEditField, TaskQueue>
 }
 
 const EDITS: Record<
@@ -139,6 +146,8 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
       watch: this.services.store.watch(prKey),
       ready: false,
       edit: undefined,
+      running: new Map(),
+      saves: { labels: new TaskQueue(), reviewers: new TaskQueue() },
     }
     this.panels.set(prKey, open)
 
@@ -193,15 +202,40 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
     failure: string,
     task: () => Promise<void>,
   ): Promise<void> {
-    this.send(open, { type: 'busy', action })
+    open.running.set(action, (open.running.get(action) ?? 0) + 1)
+    this.sendBusy(open)
     try {
       await task()
       this.send(open, { type: 'done', action })
     } catch (error) {
       void vscode.window.showErrorMessage(`${failure}: ${errorMessage(error)}`)
     } finally {
-      this.send(open, { type: 'busy' })
+      const count = (open.running.get(action) ?? 1) - 1
+      if (count > 0) open.running.set(action, count)
+      else open.running.delete(action)
+      this.sendBusy(open)
     }
+  }
+
+  private sendBusy(open: OpenPanel): void {
+    this.send(open, { type: 'busy', actions: [...open.running.keys()] })
+  }
+
+  /**
+   * Saves an edit of a section after the ones that are already queued for it.
+   * `save` is called when its turn comes, so that it sees what they changed
+   */
+  private async queueEdit(
+    open: OpenPanel,
+    field: OverviewEditField,
+    save: () => (() => Promise<void>) | undefined,
+  ): Promise<void> {
+    const { action, failure } = EDITS[field]
+    await this.run(open, action, failure, () =>
+      open.saves[field].run(async () => {
+        await save()?.()
+      }),
+    )
   }
 
   private async handle(
@@ -216,6 +250,8 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
       case 'ready':
         open.ready = true
         this.post(prKey)
+        // the page is new after it was hidden, while saves can still run
+        this.sendBusy(open)
         return
 
       case 'refresh':
@@ -280,6 +316,9 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
         const edit: OpenPanel['edit'] = { field, session: undefined }
         open.edit = edit
         try {
+          // the options show what the saves of this section changed
+          await open.saves[field].idle()
+          if (open.edit !== edit) return
           const session = await EDITS[field].load(this.services, prKey)
           if (open.edit !== edit) return
           edit.session = session
@@ -296,20 +335,20 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
         const edit = open.edit
         if (edit?.field !== message.field) return
         open.edit = undefined
+        // the options were loaded after the earlier saves of this section ended
         const save = edit.session?.save(new Set(message.checked))
         if (!save) return
-        const { action, failure } = EDITS[message.field]
-        await this.run(open, action, failure, save)
+        await this.queueEdit(open, message.field, () => save)
         return
       }
 
-      case 'quickAdd': {
-        const save = this.quickAdd.save(prKey, message.field, message.keys)
-        if (!save) return
-        const { action, failure } = EDITS[message.field]
-        await this.run(open, action, failure, save)
+      case 'quickAdd':
+        // a button can be clicked again before the save of the last click
+        // ended: what is left to add is known only when its turn comes
+        await this.queueEdit(open, message.field, () =>
+          this.quickAdd.save(prKey, message.field, message.keys),
+        )
         return
-      }
 
       case 'resolveRefs': {
         try {

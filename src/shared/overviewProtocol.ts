@@ -192,8 +192,11 @@ export const toWebviewMessageSchema = z.discriminatedUnion('type', [
     prKey: z.string(),
     error: z.string().optional(),
   }),
-  /** The name of the action that is running, so its button can show it */
-  z.object({ type: z.literal('busy'), action: z.string().optional() }),
+  /**
+   * The names of the actions that are running, so their buttons can show it.
+   * The edits of the reviewers and of the labels do not block the other buttons
+   */
+  z.object({ type: z.literal('busy'), actions: z.array(z.string()) }),
   /** The action finished, so the text that was sent can be cleared */
   z.object({ type: z.literal('done'), action: z.string() }),
   /** The answer to `loadEditOptions`: the options, or why they could not be loaded */

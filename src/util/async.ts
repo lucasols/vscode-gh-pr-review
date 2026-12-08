@@ -34,6 +34,28 @@ export class SerialTask {
   }
 }
 
+/**
+ * Runs tasks one after another, in the order that they were added. A task
+ * that fails does not stop the ones after it.
+ */
+export class TaskQueue {
+  private tail: Promise<void> = Promise.resolve()
+
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(task)
+    this.tail = result.then(
+      () => undefined,
+      () => undefined,
+    )
+    return result
+  }
+
+  /** Resolves when every task added until now has ended */
+  idle(): Promise<void> {
+    return this.tail
+  }
+}
+
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
