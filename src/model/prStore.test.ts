@@ -803,6 +803,46 @@ describe('comments and reviews', () => {
   })
 })
 
+describe('changes on GitHub', () => {
+  beforeEach(async () => {
+    h.store.setRepos([repo])
+    await h.store.refreshAll()
+  })
+
+  function changedKeys(): string[] {
+    const keys: string[] = []
+    h.store.onDidChangeOnGitHub((key) => keys.push(key))
+    return keys
+  }
+
+  test('are announced after files are marked as viewed, and not when GitHub rejects them', async () => {
+    const keys = changedKeys()
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    expect(keys).toEqual([KEY])
+
+    h.api.setFilesViewed.mockRejectedValueOnce(new GitHubError('Server error (500)', 'api'))
+    await h.store.setViewed(KEY, ['b.ts'], true)
+    expect(keys).toEqual([KEY])
+  })
+
+  test('are announced after a review, a comment and a change of the labels', async () => {
+    const keys = changedKeys()
+    await h.store.submitReview(KEY, 'APPROVE', '')
+    await h.store.addComment(KEY, { kind: 'reply', threadId: 'T1' }, 'Agreed', 'single')
+    await h.store.updateLabels(KEY, { add: ['L_bug'], remove: [] })
+    expect(keys).toEqual([KEY, KEY, KEY])
+  })
+
+  test('a failed change of the labels is announced, because part of it can be saved', async () => {
+    const keys = changedKeys()
+    h.api.removeLabels.mockRejectedValueOnce(new Error('Not allowed'))
+    await expect(
+      h.store.updateLabels(KEY, { add: ['L_bug'], remove: ['L_beta'] }),
+    ).rejects.toThrow('Not allowed')
+    expect(keys).toEqual([KEY])
+  })
+})
+
 describe('labels and reviewers', () => {
   beforeEach(async () => {
     h.store.setRepos([repo])

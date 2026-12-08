@@ -149,6 +149,16 @@ CLI (`gh auth token`) is used. Only github.com is supported.
 Disable the GitHub Pull Requests extension in the workspaces where you use
 this one. Both show the review comments, so every thread would appear twice.
 
+## Maestro
+
+When [Maestro](https://github.com/lucasols/maestro) runs, every change made
+here (files marked as viewed, comments, reviews, labels, reviewers, merges)
+asks it to refetch that pull request, so its cards and its list of pull
+requests show the change at once instead of at its next poll. Changes in a
+burst make one request. The socket is
+`~/Library/Application Support/Maestro/maestro.sock`, or `MAESTRO_SOCKET`.
+When Maestro is not running, nothing happens.
+
 ## Development
 
 ```sh

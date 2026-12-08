@@ -11,6 +11,7 @@ import { GitHubApi } from './github/api'
 import { Auth } from './github/auth'
 import { GitHubClient } from './github/client'
 import { initLog, logInfo, logWarn } from './log'
+import { MaestroNotifier, maestroSocketPath, sendToMaestro } from './maestro/maestroClient'
 import { BaselineStore, isChangedSinceViewed } from './model/baselines'
 import { CHANGE_KIND_LABELS, ChangeClassifier } from './model/changeClassifier'
 import { LineReviewStore, LineReviews } from './model/lineReviews'
@@ -294,6 +295,15 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     },
   )
   void repoManager.init()
+
+  const maestro = new MaestroNotifier({
+    send: (method, params) => sendToMaestro(maestroSocketPath(), method, params),
+    log: logWarn,
+  })
+  context.subscriptions.push(
+    maestro,
+    store.onDidChangeOnGitHub((key) => maestro.changed(key)),
+  )
 
   return { services, comments, changes }
 }

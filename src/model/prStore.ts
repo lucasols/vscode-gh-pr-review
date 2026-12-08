@@ -134,12 +134,18 @@ export class PrStore {
   private readonly listsEmitter = new Emitter<void>()
   private readonly detailEmitter = new Emitter<string>()
   private readonly focusEmitter = new Emitter<void>()
+  private readonly changedOnGitHubEmitter = new Emitter<string>()
 
   readonly onDidChangeStatus = this.statusEmitter.event
   readonly onDidChangeLists = this.listsEmitter.event
   /** Fires with the key of the pull request whose data changed */
   readonly onDidChangeDetail = this.detailEmitter.event
   readonly onDidChangeFocus = this.focusEmitter.event
+  /**
+   * Fires with the key of a pull request that the user changed on GitHub
+   * (viewed files, comments, reviews, labels...), so other tools can refetch it
+   */
+  readonly onDidChangeOnGitHub = this.changedOnGitHubEmitter.event
 
   private gitReady = false
   private authFailed = false
@@ -665,6 +671,7 @@ export class PrStore {
         now,
       )
 
+      this.changedOnGitHubEmitter.fire(key)
       await this.refreshDetail(key)
 
       if (viewed && headAfter !== undefined && headAfter !== snapshotHead) {
@@ -707,6 +714,7 @@ export class PrStore {
     if (changed.length === 0) return
 
     await this.deps.api.setFilesViewed(fresh.summary.id, changed, false)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
     this.deps.notify(
       'warning',
@@ -757,6 +765,7 @@ export class PrStore {
       })
     }
 
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
@@ -777,6 +786,7 @@ export class PrStore {
         body: text,
       })
     }
+    this.changedOnGitHubEmitter.fire(key)
     await Promise.all([this.refreshDetail(key), this.refreshLists()])
   }
 
@@ -784,27 +794,32 @@ export class PrStore {
     const detail = this.requireDetail(key)
     if (!detail.pendingReview) return
     await this.deps.api.deleteReview(detail.pendingReview.id)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
   async editComment(key: string, commentId: string, body: string): Promise<void> {
     await this.deps.api.updateComment(commentId, body)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
   async deleteComment(key: string, commentId: string): Promise<void> {
     await this.deps.api.deleteComment(commentId)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
   async setThreadResolved(key: string, threadId: string, resolved: boolean): Promise<void> {
     await this.deps.api.setThreadResolved(threadId, resolved)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
   async addIssueComment(key: string, body: string): Promise<void> {
     const detail = this.requireDetail(key)
     await this.deps.api.addIssueComment(detail.summary.id, body)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
@@ -815,6 +830,7 @@ export class PrStore {
       mergeMethod,
       expectedHeadOid: detail.summary.headRefOid,
     })
+    this.changedOnGitHubEmitter.fire(key)
     await Promise.all([this.refreshDetail(key), this.refreshLists()])
   }
 
@@ -826,18 +842,21 @@ export class PrStore {
       mergeMethod,
       expectedHeadOid: detail.summary.headRefOid,
     })
+    this.changedOnGitHubEmitter.fire(key)
     await Promise.all([this.refreshDetail(key), this.refreshLists()])
   }
 
   async disableAutoMerge(key: string): Promise<void> {
     const detail = this.requireDetail(key)
     await this.deps.api.disableAutoMerge(detail.summary.id)
+    this.changedOnGitHubEmitter.fire(key)
     await this.refreshDetail(key)
   }
 
   async markReadyForReview(key: string): Promise<void> {
     const detail = this.requireDetail(key)
     await this.deps.api.markReadyForReview(detail.summary.id)
+    this.changedOnGitHubEmitter.fire(key)
     await Promise.all([this.refreshDetail(key), this.refreshLists()])
   }
 
@@ -863,6 +882,7 @@ export class PrStore {
       if (change.remove.length > 0) await this.deps.api.removeLabels(id, change.remove)
     } finally {
       // one of the two changes can be saved when the other one fails
+      this.changedOnGitHubEmitter.fire(key)
       await this.refreshDetail(key)
     }
   }
@@ -882,6 +902,7 @@ export class PrStore {
       }
     } finally {
       // the lists can have a category for the reviews that are requested
+      this.changedOnGitHubEmitter.fire(key)
       await Promise.all([this.refreshDetail(key), this.refreshLists()])
     }
   }
@@ -905,5 +926,6 @@ export class PrStore {
     this.listsEmitter.dispose()
     this.detailEmitter.dispose()
     this.focusEmitter.dispose()
+    this.changedOnGitHubEmitter.dispose()
   }
 }
