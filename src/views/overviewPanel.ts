@@ -442,22 +442,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
     open: OpenPanel,
     method: MergeMethod,
   ): Promise<void> {
-    const detail = this.services.store.getDetail(prKey)
-    if (!detail) return
-    const { summary } = detail
-
-    const choice = await vscode.window.showWarningMessage(
-      `Enable auto-merge of #${summary.number} into ${summary.baseRefName} with ${MERGE_VERBS[method]}?`,
-      {
-        modal: true,
-        detail: [
-          summary.title,
-          'GitHub merges the pull request on its own when its requirements are met.',
-        ].join('\n'),
-      },
-      'Enable Auto-Merge',
-    )
-    if (choice !== 'Enable Auto-Merge') return
+    if (!this.services.store.getDetail(prKey)) return
 
     await this.run(open, 'enableAutoMerge', 'Could not enable auto-merge', () =>
       this.services.store.enableAutoMerge(prKey, method),

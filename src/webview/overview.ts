@@ -771,7 +771,7 @@ function renderMerge(state: OverviewState): void {
             // the main action while the merge itself has to wait
             primary: showMerge && block !== undefined,
             title:
-              'GitHub merges the pull request when its requirements are met. You will be asked to confirm',
+              'GitHub merges the pull request when its requirements are met',
           },
         ),
       )
