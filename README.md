@@ -57,7 +57,8 @@ Pull Requests extension that is built around two things:
   with ✅ **Kept**, also in the Comments panel, where the thread of a kept
   one shows as resolved. The kept state is stored only on this
   machine. Submitting the review asks what to do with the comments that are
-  not kept.
+  not kept. A click on **Pending review** in the Changes view opens the
+  Comments panel, and its button submits the review.
 - **Status bar**: the pull request of the checked-out branch. A click opens its
   overview and its changes in the side bar.
 

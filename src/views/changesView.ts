@@ -275,10 +275,10 @@ export class ChangesView implements vscode.TreeDataProvider<ChangesNode>, vscode
         item.description = `${node.count} ${node.count === 1 ? 'comment' : 'comments'} not submitted`
         item.iconPath = new vscode.ThemeIcon('comment-draft')
         item.contextValue = 'pendingReview'
+        // the row shows the comments, its inline button submits the review
         item.command = {
-          command: 'ghPrReview.submitReview',
-          title: 'Submit Review…',
-          arguments: [node.prKey],
+          command: 'workbench.action.focusCommentsPanel',
+          title: 'Show Comments',
         }
         return item
       }
