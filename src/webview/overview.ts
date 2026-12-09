@@ -201,7 +201,8 @@ const EDIT_ACTIONS = new Set<string>(
 
 /**
  * Whether an action is running that the buttons wait for. The edits of the
- * reviewers and of the labels are queued by the extension, so they block nothing
+ * reviewers and of the labels are queued by the extension, so they block
+ * nothing, and they wait for nothing either: their buttons stay enabled
  */
 function isBlocked(): boolean {
   return [...busyActions].some((action) => !EDIT_ACTIONS.has(action))
@@ -867,7 +868,6 @@ function renderSidebar(state: OverviewState): void {
             {
               class: 'link',
               'data-edit': edit.field,
-              disabled: isBlocked(),
               title: edit.title,
               onclick: () => {
                 const isOpen = editor?.field === edit.field
@@ -894,7 +894,6 @@ function renderSidebar(state: OverviewState): void {
         'button',
         {
           class: 'chip',
-          disabled: isBlocked(),
           title,
           onclick: () => send({ type: 'quickAdd', field, keys }),
         },

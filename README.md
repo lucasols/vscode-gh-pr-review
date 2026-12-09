@@ -38,7 +38,7 @@ Pull Requests extension that is built around two things:
   reviewers and the labels can be edited in a dropdown of the page when you
   have the permission: a click outside of it saves, Esc cancels. The page
   does not wait for a save: the reviewers and the labels can be edited while
-  the other one saves, and the edits of one of them are saved in order. The command
+  the other one saves or another action runs, and the edits of one of them are saved in order. The command
   **Configure Repository Reviewers…** picks who is offered as a reviewer in a
   repository, and stores them in `ghPrReview.reviewers`. Each of them that is
   not a reviewer yet also gets a button under the reviewers, which requests
