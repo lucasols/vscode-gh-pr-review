@@ -23,6 +23,7 @@ import { debounce } from './util/async'
 import { repoKey } from './util/remoteUrl'
 import { ChangesView } from './views/changesView'
 import { CommentsController } from './views/comments'
+import { CommentsView } from './views/commentsView'
 import { TreeDecorationProvider } from './views/decorations'
 import { getLocalFileUri, openFileDiff } from './views/diffOpener'
 import { LineReviewController } from './views/lineReviewController'
@@ -126,6 +127,9 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const changes = new ChangesView(services)
   const prList = new PrListView(services)
   const comments = new CommentsController(services)
+  const commentsView = new CommentsView(services, {
+    expandThread: (threadId) => comments.expandThread(threadId),
+  })
   const panels = new OverviewPanels(services, {
     checkout: (prKey) => checkoutPr(services, prKey),
     reviewChanges: async (prKey) => {
@@ -145,6 +149,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     changes,
     prList,
     comments,
+    commentsView,
     panels,
     new LineReviewController(services),
     new PrStatusBar(services),
@@ -164,7 +169,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     }),
     lineReviews.onDidChange((key) => ghprFs.reviewedChanged(key)),
     vscode.window.registerFileDecorationProvider(decorations),
-    ...registerCommands(services, { changes, panels }),
+    ...registerCommands(services, { changes, panels, commentsView }),
   )
 
   // ---- context keys that drive the menus ----

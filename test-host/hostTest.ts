@@ -102,6 +102,7 @@ export async function run(): Promise<void> {
   )
   await vscode.commands.executeCommand('ghPrReview.showViewed')
   await vscode.commands.executeCommand('ghPrReview.openNextUnviewed')
+  await vscode.commands.executeCommand('ghPrReview.openComments')
   await vscode.commands.executeCommand('ghPrReview.openAllChanges')
   await vscode.commands.executeCommand('ghPrReview.markViewed')
 

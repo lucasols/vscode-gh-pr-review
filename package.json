@@ -54,7 +54,7 @@
     "vitest": "^2.1.9"
   },
   "engines": {
-    "vscode": "^1.100.0",
+    "vscode": "^1.106.0",
     "node": ">=20.0.0"
   },
   "activationEvents": [
@@ -70,6 +70,13 @@
           "title": "GH PR Review",
           "icon": "$(git-pull-request)"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "ghPrReviewComments",
+          "title": "PR Comments",
+          "icon": "$(comment-discussion)"
+        }
       ]
     },
     "views": {
@@ -82,6 +89,14 @@
         {
           "id": "ghPrReview.prs",
           "name": "Pull Requests"
+        }
+      ],
+      "ghPrReviewComments": [
+        {
+          "type": "webview",
+          "id": "ghPrReview.comments",
+          "name": "Comments",
+          "when": "ghPrReview.hasFocusedPr"
         }
       ]
     },
@@ -294,6 +309,12 @@
         "title": "Show Viewed Files",
         "category": "GH PR Review",
         "icon": "$(eye-closed)"
+      },
+      {
+        "command": "ghPrReview.openComments",
+        "title": "Show Review Comments",
+        "category": "GH PR Review",
+        "icon": "$(comment-discussion)"
       },
       {
         "command": "ghPrReview.submitReview",
@@ -563,6 +584,10 @@
           "when": "ghPrReview.hasFocusedPr"
         },
         {
+          "command": "ghPrReview.openComments",
+          "when": "ghPrReview.hasFocusedPr"
+        },
+        {
           "command": "ghPrReview.submitReview",
           "when": "ghPrReview.hasFocusedPr"
         },
@@ -635,6 +660,11 @@
           "group": "0_viewed@1"
         },
         {
+          "command": "ghPrReview.openComments",
+          "when": "view == ghPrReview.changes && ghPrReview.hasFocusedPr",
+          "group": "1_review@0"
+        },
+        {
           "command": "ghPrReview.submitReview",
           "when": "view == ghPrReview.changes && ghPrReview.hasFocusedPr",
           "group": "1_review@1"
@@ -643,6 +673,31 @@
           "command": "ghPrReview.discardReview",
           "when": "view == ghPrReview.changes && ghPrReview.hasPendingReview",
           "group": "1_review@2"
+        },
+        {
+          "command": "ghPrReview.openDescription",
+          "when": "view == ghPrReview.comments",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ghPrReview.refresh",
+          "when": "view == ghPrReview.comments",
+          "group": "navigation@9"
+        },
+        {
+          "command": "ghPrReview.submitReview",
+          "when": "view == ghPrReview.comments",
+          "group": "1_review@1"
+        },
+        {
+          "command": "ghPrReview.discardReview",
+          "when": "view == ghPrReview.comments && ghPrReview.hasPendingReview",
+          "group": "1_review@2"
+        },
+        {
+          "command": "ghPrReview.openOnGitHub",
+          "when": "view == ghPrReview.comments",
+          "group": "2_pr@1"
         },
         {
           "command": "ghPrReview.checkout",
@@ -718,12 +773,12 @@
         },
         {
           "command": "ghPrReview.submitReview",
-          "when": "view == ghPrReview.changes && viewItem == pendingReview",
+          "when": "view == ghPrReview.changes && viewItem =~ /^comments\\b.*\\bpendingReview\\b/",
           "group": "inline@1"
         },
         {
           "command": "ghPrReview.discardReview",
-          "when": "view == ghPrReview.changes && viewItem == pendingReview",
+          "when": "view == ghPrReview.changes && viewItem =~ /^comments\\b.*\\bpendingReview\\b/",
           "group": "1_review@1"
         },
         {

@@ -9,6 +9,7 @@ import type { Services } from './services'
 import { errorMessage } from './util/async'
 import { repoKey } from './util/remoteUrl'
 import { collectNodePaths, isChangesNode, type ChangesView } from './views/changesView'
+import type { CommentsView } from './views/commentsView'
 import { configureQuickAddLabels, configureRepoReviewers } from './views/configureRepo'
 import {
   getLocalFileUri,
@@ -32,7 +33,7 @@ type FileTarget = {
 
 export function registerCommands(
   services: Services,
-  views: { changes: ChangesView; panels: OverviewPanels },
+  views: { changes: ChangesView; panels: OverviewPanels; commentsView: CommentsView },
 ): vscode.Disposable[] {
   const { store, auth } = services
 
@@ -413,6 +414,11 @@ export function registerCommands(
     'ghPrReview.viewAsList': () => config.setFileLayout('list'),
     'ghPrReview.hideViewed': () => config.setHideViewedFiles(true),
     'ghPrReview.showViewed': () => config.setHideViewedFiles(false),
+
+    // the view shows the pull request of the branch, like the Changes view
+    'ghPrReview.openComments': async () => {
+      if (store.focusedKey) await views.commentsView.show()
+    },
 
     'ghPrReview.submitReview': submitReview,
 

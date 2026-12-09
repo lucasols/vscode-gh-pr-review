@@ -154,6 +154,8 @@ const threadSchema = z.object({
   path: z.string(),
   line: z.number().nullable(),
   startLine: z.number().nullable(),
+  originalLine: z.number().nullable(),
+  originalStartLine: z.number().nullable(),
   diffSide: z.enum(['LEFT', 'RIGHT']),
   subjectType: z.string().nullable(),
   isResolved: z.boolean(),
@@ -161,6 +163,10 @@ const threadSchema = z.object({
   viewerCanResolve: z.boolean(),
   viewerCanUnresolve: z.boolean(),
   viewerCanReply: z.boolean(),
+  /** The first comment, which has the hunk of the diff that the thread is on */
+  hunk: z.object({
+    nodes: z.array(z.object({ diffHunk: z.string() }).nullable()),
+  }),
   comments: z.object({
     nodes: z.array(
       z
@@ -193,6 +199,9 @@ export function toReviewThread(raw: RawThread): ReviewThread {
     path: raw.path,
     line: raw.line ?? undefined,
     startLine: raw.startLine ?? undefined,
+    originalLine: raw.originalLine ?? undefined,
+    originalStartLine: raw.originalStartLine ?? undefined,
+    diffHunk: raw.hunk.nodes[0]?.diffHunk || undefined,
     side: raw.diffSide,
     isResolved: raw.isResolved,
     isOutdated: raw.isOutdated,

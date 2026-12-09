@@ -16,13 +16,21 @@ import {
 import type { PrDetail, PrFile } from '../model/types'
 import type { Services } from '../services'
 import { debounce } from '../util/async'
+import { countThreads } from './commentsState'
 import { toTreeFileUri } from './decorations'
 import { getLocalFileUri } from './diffOpener'
 import { warnAboutLocalChanges } from './localChanges'
 
 export type ChangesNode =
   | { kind: 'description'; prKey: string }
-  | { kind: 'pendingReview'; prKey: string; count: number }
+  | {
+      kind: 'comments'
+      prKey: string
+      threads: number
+      unresolved: number
+      /** The comments of the review of the viewer that is not submitted. Not set without one */
+      pending: number | undefined
+    }
   | { kind: 'folder'; prKey: string; path: string; name: string; children: ChangesNode[] }
   | { kind: 'file'; prKey: string; path: string; name: string; file: PrFile }
 
@@ -48,8 +56,8 @@ function nodeId(node: ChangesNode): string {
   switch (node.kind) {
     case 'description':
       return `${node.prKey}|description`
-    case 'pendingReview':
-      return `${node.prKey}|pendingReview`
+    case 'comments':
+      return `${node.prKey}|comments`
     case 'folder':
       return `${node.prKey}|folder|${node.path}`
     case 'file':
@@ -199,12 +207,15 @@ export class ChangesView implements vscode.TreeDataProvider<ChangesNode>, vscode
     }
 
     this.roots.push(register({ kind: 'description', prKey }))
-    if (detail.pendingReview) {
+    const threads = countThreads(detail)
+    if (threads.total > 0 || detail.pendingReview) {
       this.roots.push(
         register({
-          kind: 'pendingReview',
+          kind: 'comments',
           prKey,
-          count: detail.pendingReview.commentCount,
+          threads: threads.total,
+          unresolved: threads.unresolved,
+          pending: detail.pendingReview?.commentCount,
         }),
       )
     }
@@ -269,16 +280,26 @@ export class ChangesView implements vscode.TreeDataProvider<ChangesNode>, vscode
         return item
       }
 
-      case 'pendingReview': {
-        const item = new vscode.TreeItem('Pending review')
+      case 'comments': {
+        const item = new vscode.TreeItem('Comments')
         item.id = nodeId(node)
-        item.description = `${node.count} ${node.count === 1 ? 'comment' : 'comments'} not submitted`
-        item.iconPath = new vscode.ThemeIcon('comment-draft')
-        item.contextValue = 'pendingReview'
-        // the row shows the comments, its inline button submits the review
+        const facts: string[] = []
+        if (node.unresolved > 0) facts.push(`${node.unresolved} unresolved`)
+        else if (node.threads > 0) facts.push(`${node.threads} resolved`)
+        if (node.pending !== undefined) facts.push(`${node.pending} pending, not submitted`)
+        item.description = facts.join(' · ')
+        item.tooltip =
+          node.pending === undefined ?
+            'Show the review comments in the secondary side bar'
+          : 'Show the review comments in the secondary side bar. You have a review that is not submitted.'
+        item.iconPath = new vscode.ThemeIcon(
+          node.pending === undefined ? 'comment-discussion' : 'comment-draft',
+        )
+        // with a pending review, its inline button submits it
+        item.contextValue = node.pending === undefined ? 'comments' : 'comments pendingReview'
         item.command = {
-          command: 'workbench.action.focusCommentsPanel',
-          title: 'Show Comments',
+          command: 'ghPrReview.openComments',
+          title: 'Show Review Comments',
         }
         return item
       }

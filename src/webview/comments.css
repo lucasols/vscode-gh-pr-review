@@ -1,0 +1,325 @@
+/* the page of the Comments view, on top of the styles of the overview */
+
+body {
+  padding: 0 12px 32px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.status {
+  padding: 24px 0;
+}
+
+.header {
+  padding: 10px 0 8px;
+  /* the background of the side bar, which is not the one of the editors */
+  background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+}
+
+.pr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.pr-title {
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+button.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--muted);
+  background: none;
+}
+
+button.tab:hover:not(:disabled) {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.18));
+}
+
+button.tab.active,
+button.tab.active:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--vscode-foreground);
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.18));
+}
+
+.tab .count {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+}
+
+.search {
+  flex: 1;
+  min-width: 120px;
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-input-border, var(--border));
+  border-radius: 4px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  font: inherit;
+}
+
+.search:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.tools {
+  display: flex;
+  gap: 10px;
+  font-size: 0.9em;
+}
+
+.file {
+  margin-top: 14px;
+}
+
+.file-header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.file-path {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+}
+
+.file-name,
+.file-dir {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-name {
+  flex: 0 1 auto;
+}
+
+.file-dir {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 0.9em;
+}
+
+.file-header .count {
+  flex: none;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.thread {
+  margin-bottom: 8px;
+}
+
+.thread.resolved,
+.thread.closed {
+  border-style: dashed;
+}
+
+.thread-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 8px 4px 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.thread.closed .thread-header {
+  border-bottom: 0;
+}
+
+.thread-header .thread-location,
+.thread-header .tag,
+.thread-header button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.thread-header button:not(.twisty) {
+  padding: 1px 8px;
+  font-size: 0.9em;
+}
+
+button.twisty,
+button.twisty:hover:not(:disabled) {
+  width: 20px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  background: none;
+}
+
+.preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-header .count {
+  flex: none;
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.tag.resolved {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.tag.pending {
+  border-color: var(--yellow);
+  color: var(--yellow);
+}
+
+.tag.kept {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.snippet {
+  border-bottom: 1px solid var(--border);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.88em;
+  line-height: 1.45;
+  overflow-x: auto;
+  cursor: pointer;
+}
+
+.snippet-line {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.snippet-line.add {
+  background: var(--vscode-diffEditor-insertedLineBackground, rgba(63, 185, 80, 0.16));
+}
+
+.snippet-line.del {
+  background: var(--vscode-diffEditor-removedLineBackground, rgba(248, 81, 73, 0.16));
+}
+
+.snippet-number {
+  flex: none;
+  width: 4.5ch;
+  padding-right: 1ch;
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+
+.snippet-sign {
+  flex: none;
+  width: 2ch;
+  color: var(--muted);
+  user-select: none;
+}
+
+.comment {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.thread-header + .comment,
+.snippet + .comment {
+  border-top: 0;
+}
+
+.comment.pending {
+  border-left: 2px solid var(--yellow);
+}
+
+.comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  margin-bottom: 4px;
+}
+
+.comment-meta button.link {
+  font-size: 0.9em;
+}
+
+.editor textarea,
+.reply textarea {
+  min-height: 0;
+  max-height: 320px;
+  field-sizing: content;
+}
+
+.editor textarea {
+  min-height: 64px;
+}
+
+.reply {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.reply textarea {
+  padding: 4px 8px;
+  resize: none;
+}
+
+.reply .form-actions {
+  display: none;
+  margin-top: 6px;
+}
+
+.reply.has-text .form-actions,
+.reply:focus-within .form-actions {
+  display: flex;
+}
+
+.reply.has-text textarea,
+.reply:focus-within textarea {
+  min-height: 64px;
+}
+
+.hint {
+  font-size: 0.85em;
+}

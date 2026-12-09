@@ -12,7 +12,7 @@ import {
 import { toDocUri } from '../content/ghprFs'
 import { isChangedSinceViewed, type Baseline } from '../model/baselines'
 import { stackedChangesScope } from '../model/prTabs'
-import type { PrDetail, PrFile } from '../model/types'
+import type { DiffSide, PrDetail, PrFile, ReviewThread } from '../model/types'
 import type { Services } from '../services'
 import { gitBlobSha } from '../util/gitBlobHash'
 
@@ -175,7 +175,12 @@ export async function openFileDiff(
   prKey: string,
   path: string,
   mode: DiffMode,
-  options: { preserveFocus?: boolean; preview?: boolean } = {},
+  options: {
+    preserveFocus?: boolean
+    preview?: boolean
+    /** The line that gets the cursor, in the base version or in the head version */
+    reveal?: { side: DiffSide; line: number }
+  } = {},
 ): Promise<void> {
   const loaded = await loadFile(services, prKey, path)
   if (!loaded) return
@@ -196,13 +201,50 @@ export async function openFileDiff(
 
   const right = await resolveHeadUri(services, prKey, detail, file)
 
+  const { reveal } = options
+  const position = reveal ? new vscode.Position(reveal.line - 1, 0) : undefined
+  const range = position ? new vscode.Range(position, position) : undefined
+
   await vscode.commands.executeCommand(
     'vscode.diff',
     left,
     right,
     `${baseName(path)} (${label})`,
-    { preview: options.preview ?? true, preserveFocus: options.preserveFocus ?? false },
+    {
+      preview: options.preview ?? true,
+      preserveFocus: options.preserveFocus ?? false,
+      // the selection of a diff is the one of its right side
+      selection: reveal?.side === 'RIGHT' ? range : undefined,
+    },
   )
+
+  if (reveal?.side === 'LEFT' && position && range) {
+    // an inline diff has no editor for the left side
+    const editor = vscode.window.visibleTextEditors.find(
+      (item) => item.document.uri.toString() === left.toString(),
+    )
+    if (editor) {
+      editor.selection = new vscode.Selection(position, position)
+      editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport)
+    }
+  }
+}
+
+/** Opens the diff of the file of a review thread, with the cursor on the line of the thread */
+export async function openThreadDiff(
+  services: Services,
+  prKey: string,
+  thread: Pick<ReviewThread, 'path' | 'line' | 'side' | 'isFileLevel'>,
+): Promise<void> {
+  // an outdated thread is on lines that the diff does not have anymore
+  if (thread.line === undefined || thread.isFileLevel) {
+    await openFileDiff(services, prKey, thread.path, 'auto')
+    return
+  }
+  // only the full diff is sure to have the base version on its left side
+  await openFileDiff(services, prKey, thread.path, thread.side === 'LEFT' ? 'full' : 'auto', {
+    reveal: { side: thread.side, line: thread.line },
+  })
 }
 
 /** Opens the changes of a file since a commit of the pull request */

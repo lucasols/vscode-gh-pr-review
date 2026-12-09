@@ -247,6 +247,19 @@ export class CommentsController implements vscode.Disposable {
     return this.records.size
   }
 
+  /**
+   * Opens the comments of a thread in the editors that show it, where a
+   * resolved thread starts closed
+   */
+  async expandThread(threadId: string): Promise<void> {
+    // an editor that was just opened gets its threads with the next reconcile
+    await this.reconcileTask.run()
+    for (const record of this.records.values()) {
+      if (record.info.threadId !== threadId) continue
+      record.thread.collapsibleState = vscode.CommentThreadCollapsibleState.Expanded
+    }
+  }
+
   /** Setting the provider again makes VS Code ask for the ranges again */
   private setRangeProvider(): void {
     this.controller.commentingRangeProvider = {

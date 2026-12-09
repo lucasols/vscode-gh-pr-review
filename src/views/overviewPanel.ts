@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import * as vscode from 'vscode'
 import { config } from '../config'
 import type { Disposable } from '../util/emitter'
@@ -19,6 +18,7 @@ import { loadLabelEdit, loadReviewerEdit, type EditSession } from './editOptions
 import { buildOverviewState } from './overviewState'
 import { settleUnkeptComments } from './pendingComments'
 import { QuickAdd } from './quickAdd'
+import { webviewHtml, webviewRoot } from './webviewHtml'
 
 export const OVERVIEW_VIEW_TYPE = 'ghPrReview.overview'
 
@@ -157,9 +157,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
   private webviewOptions(): vscode.WebviewOptions {
     return {
       enableScripts: true,
-      localResourceRoots: [
-        vscode.Uri.joinPath(this.services.context.extensionUri, 'dist', 'webview'),
-      ],
+      localResourceRoots: [webviewRoot(this.services.context.extensionUri)],
     }
   }
 
@@ -462,30 +460,10 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
   }
 
   private html(webview: vscode.Webview): string {
-    const nonce = randomBytes(16).toString('base64')
-    const script = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.services.context.extensionUri, 'dist', 'webview', 'overview.js'),
-    )
-    const csp = [
-      "default-src 'none'",
-      'img-src https: data:',
-      'media-src https:',
-      "style-src 'unsafe-inline'",
-      `script-src 'nonce-${nonce}'`,
-    ].join('; ')
-
-    return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${csp}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>${css}</style>
-</head>
-<body>
-<script nonce="${nonce}" src="${script.toString()}"></script>
-</body>
-</html>`
+    return webviewHtml(webview, this.services.context.extensionUri, {
+      script: 'overview.js',
+      css,
+    })
   }
 
   dispose(): void {

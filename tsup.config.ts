@@ -18,8 +18,12 @@ export default defineConfig([
     loader: { '.css': 'text' },
   },
   {
-    // `mermaid.js` is loaded by the page only when it has a diagram
-    entry: { overview: 'src/webview/overview.ts', mermaid: 'src/webview/mermaid.ts' },
+    // `mermaid.js` is loaded by a page only when it has a diagram
+    entry: {
+      overview: 'src/webview/overview.ts',
+      comments: 'src/webview/comments.ts',
+      mermaid: 'src/webview/mermaid.ts',
+    },
     outDir: 'dist/webview',
     format: ['iife'],
     platform: 'browser',

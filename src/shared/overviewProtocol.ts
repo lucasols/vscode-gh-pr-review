@@ -5,7 +5,7 @@ import { z } from 'zod'
  * request. Both sides parse what they receive with these schemas.
  */
 
-const actorSchema = z.object({ login: z.string(), avatarUrl: z.string().optional() })
+export const actorSchema = z.object({ login: z.string(), avatarUrl: z.string().optional() })
 
 const checkStateSchema = z.enum(['SUCCESS', 'FAILURE', 'PENDING', 'NONE'])
 const mergeMethodSchema = z.enum(['MERGE', 'SQUASH', 'REBASE'])
@@ -166,7 +166,7 @@ const editOptionSchema = z.object({
 })
 
 /** An issue or a pull request that a description or a comment links to */
-const issueRefSchema = z.object({
+export const issueRefSchema = z.object({
   /** `owner/name#number` */
   key: z.string(),
   /** Not set when it does not exist or the viewer cannot see it */

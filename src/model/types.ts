@@ -84,6 +84,11 @@ export type ReviewThread = {
   /** 1-based line in the current diff. Undefined when outdated or file level */
   line: number | undefined
   startLine: number | undefined
+  /** The line in the diff that the thread was added to, which an outdated thread keeps */
+  originalLine: number | undefined
+  originalStartLine: number | undefined
+  /** The hunk of that diff, from its header to the line of the thread */
+  diffHunk: string | undefined
   side: DiffSide
   isResolved: boolean
   isOutdated: boolean

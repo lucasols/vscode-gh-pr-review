@@ -34,6 +34,8 @@ const THREAD_FRAGMENT = /* GraphQL */ `
     path
     line
     startLine
+    originalLine
+    originalStartLine
     diffSide
     subjectType
     isResolved
@@ -41,6 +43,7 @@ const THREAD_FRAGMENT = /* GraphQL */ `
     viewerCanResolve
     viewerCanUnresolve
     viewerCanReply
+    hunk: comments(first: 1) { nodes { diffHunk } }
     comments(first: 100) {
       nodes {
         id
