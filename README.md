@@ -55,9 +55,10 @@ Pull Requests extension that is built around two things:
   checked-out branch in one list, in the secondary side bar. The threads are
   grouped by file, each with the lines of the diff that it is about, also the
   outdated ones, which the editors cannot show. Filter them by state
-  (unresolved, pending, resolved) or by text, file or author. A click on the
-  line of a thread opens the diff there, next to the list. Reply, resolve,
-  edit, delete, keep or discard without leaving the list. The **Comments** row
+  (unresolved, pending, to confirm, resolved) or by text, file or author. A
+  click on the line of a thread opens the diff there, next to the list. Reply,
+  resolve, edit, delete, keep or discard without leaving the list. The
+  **Comments** row
   of the Changes view opens it, and is shown whenever the pull request has
   review comments, with how many are unresolved. The icon of the view shows
   that number too.
@@ -65,7 +66,8 @@ Pull Requests extension that is built around two things:
   Keep and a Discard button, and the reply box of its thread has them as
   larger buttons. A pending comment starts with ⏳ **Pending**, and a kept one
   with ✅ **Kept**, also in the Comments panel, where the thread of a kept
-  one shows as resolved. The kept state is stored only on this
+  one shows as resolved. The **To confirm** tab of the Comments view lists the
+  pending comments that are not kept yet. The kept state is stored only on this
   machine. Submitting the review asks what to do with the comments that are
   not kept. While a review is pending, the **Comments** row of the Changes
   view tells how many comments are not submitted, and its button submits the

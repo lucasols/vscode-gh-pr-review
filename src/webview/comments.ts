@@ -45,6 +45,10 @@ function send(message: CommentsFromWebviewMessage): void {
 const hasPending = (thread: CommentsThread) =>
   thread.comments.some((comment) => comment.isPending)
 
+/** A pending comment that the viewer did not decide to keep or discard yet */
+const hasUnkept = (thread: CommentsThread) =>
+  thread.comments.some((comment) => comment.isPending && !comment.isKept)
+
 const FILTERS = [
   { key: 'all', label: 'All', matches: () => true },
   {
@@ -53,6 +57,7 @@ const FILTERS = [
     matches: (thread: CommentsThread) => !thread.isResolved,
   },
   { key: 'pending', label: 'Pending', matches: hasPending },
+  { key: 'toConfirm', label: 'To confirm', matches: hasUnkept },
   {
     key: 'resolved',
     label: 'Resolved',
