@@ -13,7 +13,11 @@ import { GitHubClient } from './github/client'
 import { initLog, logInfo, logWarn } from './log'
 import { MaestroNotifier, maestroSocketPath, sendToMaestro } from './maestro/maestroClient'
 import { BaselineStore, isChangedSinceViewed } from './model/baselines'
-import { CHANGE_KIND_LABELS, ChangeClassifier } from './model/changeClassifier'
+import {
+  CHANGE_KIND_LABELS,
+  ChangeClassifier,
+  type NonRelevantChangeKind,
+} from './model/changeClassifier'
 import { LineReviewStore, LineReviews } from './model/lineReviews'
 import { KeptCommentStore, KeptComments } from './model/keptComments'
 import { PrStore } from './model/prStore'
@@ -209,8 +213,9 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 
   const autoMarked = new Set<string>()
   const autoMarkNonRelevant = () => {
-    const kinds = config.autoMarkKinds()
-    if (kinds.length === 0) return
+    // a file that only got the changes of the base has nothing to review: it
+    // is not viewed anymore only because GitHub saw it change
+    const kinds: NonRelevantChangeKind[] = [...config.autoMarkKinds(), 'baseChangesOnly']
     const focused = store.focusedKey
     const detail = focused ? store.getDetail(focused) : undefined
     if (!focused || !detail || detail.summary.state !== 'OPEN') return
@@ -231,7 +236,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     if (marked.length === 0) return
 
     void vscode.window.setStatusBarMessage(
-      `Marked ${marked.length} ${marked.length === 1 ? 'file' : 'files'} with non-relevant changes as viewed`,
+      `Marked ${marked.length} ${marked.length === 1 ? 'file' : 'files'} without relevant changes as viewed`,
       5000,
     )
     void store.setViewed(focused, marked, true)

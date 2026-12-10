@@ -88,8 +88,8 @@ When the base branch was merged into the pull request after a file was viewed,
 the changes that came from the base are applied to the viewed version first,
 so the diff shows only the changes of the pull request. Where a change of the
 base touches a change of the pull request, it stays in the diff. A file that
-only got the changes of the base is shown as `base changes only` instead of
-`changed since viewed`.
+only got the changes of the base has nothing new to review, so it is marked as
+viewed again automatically. If you unmark it, it stays unmarked.
 
 The viewed versions are stored on this machine. A file that was marked as
 viewed on github.com gets its version the next time the extension sees it as
@@ -134,17 +134,13 @@ Some changes are noise in a review. They get an indicator in the tree:
 They can be marked as viewed automatically:
 
 ```jsonc
-"ghPrReview.autoMarkNonRelevantChangesAsViewed": [
-  "lockfile",
-  "renameOnly",
-  "importsOnly",
-  "baseChangesOnly"
-]
+"ghPrReview.autoMarkNonRelevantChangesAsViewed": ["lockfile", "renameOnly", "importsOnly"]
 ```
 
-For a file that changed since it was viewed, only the changes made since then
-count. Each version of a file is marked at most once, so a file that you
-unmark stays unmarked.
+A file with `base changes only` is always marked as viewed again, without the
+setting. For a file that changed since it was viewed, only the changes made
+since then count. Each version of a file is marked at most once, so a file
+that you unmark stays unmarked.
 
 To mark them at once, run "Mark as Viewed by Kind…" from the `…` menu of the
 Changes view. It lists the kinds that the unviewed files have, with tests

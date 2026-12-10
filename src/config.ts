@@ -11,7 +11,7 @@ const SECTION = 'ghPrReview'
 export const AUTO_MARK_SETTING = 'autoMarkNonRelevantChangesAsViewed'
 
 const queriesSchema = z.array(z.object({ label: z.string(), query: z.string() }))
-const autoMarkSchema = z.array(z.enum(['lockfile', 'renameOnly', 'importsOnly', 'baseChangesOnly']))
+const autoMarkSchema = z.array(z.enum(['lockfile', 'renameOnly', 'importsOnly']))
 const repoSettingSchema = z.record(z.string(), z.array(z.string()))
 
 const DEFAULT_QUERIES: ListQuery[] = [
@@ -83,7 +83,10 @@ export const config = {
     return get().get('useLocalFiles') !== false
   },
 
-  /** The kinds of non-relevant changes that are marked as viewed automatically */
+  /**
+   * The kinds of non-relevant changes that the user wants marked as viewed
+   * automatically. Files with only changes of the base are always marked.
+   */
   autoMarkKinds(): NonRelevantChangeKind[] {
     const parsed = autoMarkSchema.safeParse(get().get(AUTO_MARK_SETTING))
     return parsed.success ? parsed.data : []

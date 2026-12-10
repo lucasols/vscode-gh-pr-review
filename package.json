@@ -1018,14 +1018,12 @@
             "enum": [
               "lockfile",
               "renameOnly",
-              "importsOnly",
-              "baseChangesOnly"
+              "importsOnly"
             ],
             "enumDescriptions": [
               "Lockfiles of package managers, e.g. pnpm-lock.yaml.",
               "Files that were renamed or moved without a change in their content.",
-              "TypeScript and JavaScript files where only import statements changed.",
-              "Files that you viewed and that only got the changes of the base branch since then, when it was merged into the pull request."
+              "TypeScript and JavaScript files where only import statements changed."
             ]
           },
           "default": [],
