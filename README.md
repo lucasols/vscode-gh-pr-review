@@ -87,7 +87,9 @@ extension remembers that version for each file. Then:
 When the base branch was merged into the pull request after a file was viewed,
 the changes that came from the base are applied to the viewed version first,
 so the diff shows only the changes of the pull request. Where a change of the
-base touches a change of the pull request, it stays in the diff.
+base touches a change of the pull request, it stays in the diff. A file that
+only got the changes of the base is shown as `base changes only` instead of
+`changed since viewed`.
 
 The viewed versions are stored on this machine. A file that was marked as
 viewed on github.com gets its version the next time the extension sees it as
@@ -122,16 +124,22 @@ without the reviewed changes applied.
 
 Some changes are noise in a review. They get an indicator in the tree:
 
-| Indicator      | Meaning                                                    |
-| -------------- | ---------------------------------------------------------- |
-| `lockfile`     | A lockfile of a package manager, e.g. `pnpm-lock.yaml`      |
-| `rename only`  | The file was renamed or moved, its content is the same      |
-| `imports only` | Only import statements changed (TypeScript and JavaScript) |
+| Indicator           | Meaning                                                                    |
+| ------------------- | -------------------------------------------------------------------------- |
+| `lockfile`          | A lockfile of a package manager, e.g. `pnpm-lock.yaml`                     |
+| `rename only`       | The file was renamed or moved, its content is the same                     |
+| `imports only`      | Only import statements changed (TypeScript and JavaScript)                 |
+| `base changes only` | Since you viewed the file, it only got the changes of a merge of the base |
 
 They can be marked as viewed automatically:
 
 ```jsonc
-"ghPrReview.autoMarkNonRelevantChangesAsViewed": ["lockfile", "renameOnly", "importsOnly"]
+"ghPrReview.autoMarkNonRelevantChangesAsViewed": [
+  "lockfile",
+  "renameOnly",
+  "importsOnly",
+  "baseChangesOnly"
+]
 ```
 
 For a file that changed since it was viewed, only the changes made since then

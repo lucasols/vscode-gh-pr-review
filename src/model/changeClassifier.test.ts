@@ -73,7 +73,11 @@ const CODE = 'export const x = 1\n'
 
 function createClassifier(contents: Record<string, string>) {
   const readText = vi.fn((ref: DocRef) => {
-    const key = ref.blob ?? `${ref.commit}:${ref.srcPath}`
+    // a viewed version on a newer base is read with the changes of the base applied
+    const key =
+      ref.fromBase !== undefined ?
+        `${ref.blob}+${ref.fromBase}>${ref.toBase}`
+      : (ref.blob ?? `${ref.commit}:${ref.srcPath}`)
     const content = contents[key]
     return content === undefined ?
         Promise.reject(new Error(`no content for ${key}`))
@@ -173,6 +177,52 @@ test('a rename is relevant when the file also changed since it was viewed', asyn
   expect(classifier.classify(detail, renamed, baseline)).toBeUndefined()
   await settled()
   expect(classifier.classify(detail, renamed, baseline)).toBe('relevant')
+})
+
+test('a file that only got the changes of the base since it was viewed has base changes only', async () => {
+  const merged = '# Title\n\nA line of the base\n'
+  const { classifier, settled, readText } = createClassifier({
+    'blob-1+merge-base-0>merge-base-1': merged,
+    'blob-2': merged,
+  })
+  // not a script: the content is read because the merge base moved
+  const changed = file({ path: 'README.md', viewedState: 'DISMISSED' })
+  const baseline = { blob: 'blob-1', commit: 'head-1', mergeBase: 'merge-base-0', at: 1 }
+
+  expect(classifier.classify(detail, changed, baseline)).toBeUndefined()
+  await settled()
+  expect(classifier.classify(detail, changed, baseline)).toBe('baseChangesOnly')
+  expect(readText).toHaveBeenCalledWith(
+    expect.objectContaining({ side: 'viewed', fromBase: 'merge-base-0', toBase: 'merge-base-1' }),
+  )
+})
+
+test('a change of the pull request on top of the merge of the base is relevant', async () => {
+  const { classifier } = createClassifier({
+    'blob-1+merge-base-0>merge-base-1': '# Title\n\nA line of the base\n',
+    'blob-2': '# Title\n\nA line of the base\nA line of the pull request\n',
+    'blob-3+merge-base-0>merge-base-1': `import { a } from './a'\n${CODE}`,
+    'blob-4': `import { a } from './b'\n${CODE}`,
+  })
+  const baseline = { blob: 'blob-1', commit: 'head-1', mergeBase: 'merge-base-0', at: 1 }
+  const changed = file({ path: 'README.md', viewedState: 'DISMISSED' })
+  const script = file({ viewedState: 'DISMISSED', blobSha: 'blob-4' })
+  const scriptBaseline = { ...baseline, blob: 'blob-3' }
+
+  await expect(classifier.classifyNow(detail, changed, baseline)).resolves.toBe('relevant')
+  // the other kinds are still found after a merge of the base
+  await expect(classifier.classifyNow(detail, script, scriptBaseline)).resolves.toBe(
+    'importsOnly',
+  )
+})
+
+test('without a merge of the base, a file that is not a script is relevant without reading content', () => {
+  const { classifier, readText } = createClassifier({})
+  const changed = file({ path: 'README.md', viewedState: 'DISMISSED' })
+  const baseline = { blob: 'blob-1', commit: 'head-1', mergeBase: 'merge-base-1', at: 1 }
+
+  expect(classifier.classify(detail, changed, baseline)).toBe('relevant')
+  expect(readText).not.toHaveBeenCalled()
 })
 
 test('a lockfile is never relevant, whatever happened to it', () => {

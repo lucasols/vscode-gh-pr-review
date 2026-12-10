@@ -11,7 +11,7 @@ const SECTION = 'ghPrReview'
 export const AUTO_MARK_SETTING = 'autoMarkNonRelevantChangesAsViewed'
 
 const queriesSchema = z.array(z.object({ label: z.string(), query: z.string() }))
-const autoMarkSchema = z.array(z.enum(['lockfile', 'renameOnly', 'importsOnly']))
+const autoMarkSchema = z.array(z.enum(['lockfile', 'renameOnly', 'importsOnly', 'baseChangesOnly']))
 const repoSettingSchema = z.record(z.string(), z.array(z.string()))
 
 const DEFAULT_QUERIES: ListQuery[] = [

@@ -11,7 +11,12 @@ import type { Services } from '../services'
 import { warnAboutLocalChanges } from './localChanges'
 
 const LAST_PICKED_KEY = 'ghPrReview.markKindsViewed.picked'
-const DEFAULT_PICKED: readonly FileKind[] = ['lockfile', 'renameOnly', 'importsOnly']
+const DEFAULT_PICKED: readonly FileKind[] = [
+  'lockfile',
+  'renameOnly',
+  'importsOnly',
+  'baseChangesOnly',
+]
 const MAX_LISTED_NAMES = 5
 
 function isFileKind(value: string): value is FileKind {
