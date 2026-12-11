@@ -813,6 +813,16 @@ describe('undoViewed', () => {
     expect(h.store.getBaselines(KEY)['a.ts']?.blob).toBe('blob-a1')
   })
 
+  test('leaves the files that were marked automatically', async () => {
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    await h.store.setViewed(KEY, ['b.ts'], true, { automatic: true })
+
+    expect(await h.store.undoViewed(KEY)).toMatchObject({ paths: ['a.ts'] })
+    expect(h.viewedStates()).toEqual({ 'a.ts': 'UNVIEWED', 'b.ts': 'VIEWED' })
+    expect(h.store.canUndoViewed(KEY)).toBe(false)
+    expect(await h.store.undoViewed(KEY)).toBeUndefined()
+  })
+
   test('undoes only the files of a mark that are still viewed', async () => {
     await h.store.setViewed(KEY, ['a.ts', 'b.ts'], true)
     await h.store.setViewed(KEY, ['b.ts'], false)

@@ -227,7 +227,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     const marked: string[] = []
     for (const file of detail.files) {
       if (file.viewedState === 'VIEWED') continue
-      // each version is only marked once, so the user can undo it
+      // each version is only marked once, so the user can unmark it
       const id = `${focused}|${file.path}|${headBlobId(file) ?? ''}`
       if (autoMarked.has(id)) continue
       const kind = classifier.classify(detail, file, baselines[file.path])
@@ -242,7 +242,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       `Marked ${marked.length} ${marked.length === 1 ? 'file' : 'files'} without relevant changes as viewed`,
       5000,
     )
-    void store.setViewed(focused, marked, true)
+    void store.setViewed(focused, marked, true, { automatic: true })
   }
 
   context.subscriptions.push(

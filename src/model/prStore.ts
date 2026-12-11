@@ -659,10 +659,19 @@ export class PrStore {
   /**
    * Marks or unmarks files as viewed. The change shows at once and is undone
    * if GitHub rejects it. The version that was viewed is recorded, so that
-   * later changes to the file can be shown on their own.
+   * later changes to the file can be shown on their own. `automatic` is for
+   * a mark that the user did not ask for: `undoViewed` leaves it alone.
    */
-  async setViewed(key: string, paths: readonly string[], viewed: boolean): Promise<void> {
-    await this.changeViewed(key, paths, viewed, {})
+  async setViewed(
+    key: string,
+    paths: readonly string[],
+    viewed: boolean,
+    options: { automatic?: boolean } = {},
+  ): Promise<void> {
+    await this.changeViewed(key, paths, viewed, {
+      previous: {},
+      canUndo: options.automatic !== true,
+    })
   }
 
   /** Whether `undoViewed` has a mark as viewed to undo */
@@ -672,11 +681,11 @@ export class PrStore {
   }
 
   /**
-   * Undoes the last mark as viewed that this window made: the files are not
-   * viewed again and get back the baselines that they had, so a file that
-   * was changed since viewed is that again. A file that was unmarked or that
-   * changed since the mark is left as it is. Returns undefined when there
-   * was nothing to undo or GitHub rejected it.
+   * Undoes the last mark as viewed that the user made in this window: the
+   * files are not viewed again and get back the baselines that they had, so
+   * a file that was changed since viewed is that again. A file that was
+   * unmarked or that changed since the mark is left as it is. Returns
+   * undefined when there was nothing to undo or GitHub rejected it.
    */
   async undoViewed(key: string): Promise<ViewedUndo | undefined> {
     const marks = this.viewedMarks.get(key) ?? []
@@ -689,7 +698,7 @@ export class PrStore {
         if (file.previous) previous[file.path] = file.previous
       }
       const paths = files.map((file) => file.path)
-      if (await this.changeViewed(key, paths, false, previous)) {
+      if (await this.changeViewed(key, paths, false, { previous, canUndo: false })) {
         return { paths, markedAt: mark.at }
       }
       this.viewedMarks.set(key, [...(this.viewedMarks.get(key) ?? []), mark])
@@ -721,14 +730,15 @@ export class PrStore {
   }
 
   /**
-   * `previous` has the baselines to put back when files are unmarked. Returns
-   * whether GitHub saved the change.
+   * `previous` has the baselines to put back when files are unmarked, and
+   * `canUndo` tells whether a mark is kept for `undoViewed`. Returns whether
+   * GitHub saved the change.
    */
   private async changeViewed(
     key: string,
     paths: readonly string[],
     viewed: boolean,
-    previous: Readonly<BaselineMap>,
+    { previous, canUndo }: { previous: Readonly<BaselineMap>; canUndo: boolean },
   ): Promise<boolean> {
     const current = this.getDetail(key)
     if (!current) return false
@@ -785,7 +795,7 @@ export class PrStore {
       this.deps.baselines.set(key, next, now)
 
       const marks = this.forgetViewedMarks(key, targetPaths)
-      if (viewed) {
+      if (viewed && canUndo) {
         marks.push({
           at: startedAt,
           files: marked.map((item) => ({ ...item, previous: baselinesBefore[item.path] })),
