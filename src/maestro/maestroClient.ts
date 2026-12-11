@@ -20,12 +20,14 @@ export function maestroSocketPath(
 }
 
 export type MaestroResult =
-  | { ok: true }
+  /** `result` is what the method answered, to be parsed by who asked */
+  | { ok: true; result?: unknown }
   | { ok: false; notRunning: true }
   | { ok: false; notRunning: false; message: string }
 
 const responseSchema = z.object({
   ok: z.boolean(),
+  result: z.unknown().optional(),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 })
 
@@ -61,7 +63,7 @@ export function sendToMaestro(
       if (!parsed.success) {
         finish({ ok: false, notRunning: false, message: 'Maestro sent an invalid answer' })
       } else if (parsed.data.ok) {
-        finish({ ok: true })
+        finish({ ok: true, result: parsed.data.result })
       } else {
         finish({
           ok: false,
@@ -137,4 +139,92 @@ export class MaestroNotifier {
     this.timer = undefined
     this.pending.clear()
   }
+}
+
+export type MaestroFocusResult =
+  | { kind: 'focused' }
+  /** No feature that is awake has the pull request */
+  | { kind: 'noCard' }
+  | { kind: 'notRunning' }
+  | { kind: 'failed'; message: string }
+
+const prListSchema = z.object({
+  pullRequests: z.array(
+    z.object({
+      url: z.string(),
+      project: z.string().nullish(),
+      featureId: z.string().nullish(),
+    }),
+  ),
+})
+
+const featureListSchema = z.object({
+  features: z.array(
+    z.object({
+      id: z.string(),
+      workspaces: z.array(
+        z.object({
+          id: z.string(),
+          project: z.string().nullish(),
+          branch: z.string().nullish(),
+        }),
+      ),
+    }),
+  ),
+})
+
+/** Maestro fetches its pull requests on the first `pr.list`, which takes a while */
+const PR_LIST_TIMEOUT_MS = 15_000
+
+function sameUrl(a: string, b: string): boolean {
+  const normalize = (url: string) => url.trim().replace(/\/+$/, '').toLowerCase()
+  return normalize(a) === normalize(b)
+}
+
+/**
+ * Brings the card (feature) of Maestro that has the pull request to the
+ * front. It never starts one: `open` of Maestro would, so the card is looked
+ * up and its workspace selected. A sleeping feature is left asleep, because
+ * selecting its workspace would wake it.
+ */
+export async function focusMaestroCard(
+  send: (
+    method: string,
+    params: Record<string, unknown>,
+    timeoutMs?: number,
+  ) => Promise<MaestroResult>,
+  pr: { url: string; headRefName: string },
+): Promise<MaestroFocusResult> {
+  const failed = (result: Exclude<MaestroResult, { ok: true }>): MaestroFocusResult =>
+    result.notRunning ? { kind: 'notRunning' } : { kind: 'failed', message: result.message }
+  const invalid: MaestroFocusResult = { kind: 'failed', message: 'Maestro sent an invalid answer' }
+
+  const prAnswer = await send('pr.list', {}, PR_LIST_TIMEOUT_MS)
+  if (!prAnswer.ok) return failed(prAnswer)
+  const prList = prListSchema.safeParse(prAnswer.result)
+  if (!prList.success) return invalid
+  const held = prList.data.pullRequests.find(
+    (item) => sameUrl(item.url, pr.url) && typeof item.featureId === 'string',
+  )
+  if (!held) return { kind: 'noCard' }
+
+  // only the features that are awake
+  const featureAnswer = await send('feature.list', { state: 'active' })
+  if (!featureAnswer.ok) return failed(featureAnswer)
+  const featureList = featureListSchema.safeParse(featureAnswer.result)
+  if (!featureList.success) return invalid
+  const feature = featureList.data.features.find((item) => item.id === held.featureId)
+  if (!feature) return { kind: 'noCard' }
+
+  // a feature of several repositories has one workspace per repository
+  const ofProject = feature.workspaces.filter(
+    (workspace) => typeof held.project === 'string' && workspace.project === held.project,
+  )
+  const candidates = ofProject.length > 0 ? ofProject : feature.workspaces
+  const workspace =
+    candidates.find((candidate) => candidate.branch === pr.headRefName) ?? candidates[0]
+  if (!workspace) return { kind: 'noCard' }
+
+  const selected = await send('workspace.select', { workspaceId: workspace.id })
+  return selected.ok ? { kind: 'focused' } : failed(selected)
 }

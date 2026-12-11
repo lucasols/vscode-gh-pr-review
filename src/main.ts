@@ -31,6 +31,7 @@ import { CommentsView } from './views/commentsView'
 import { TreeDecorationProvider } from './views/decorations'
 import { getLocalFileUri, openFileDiff } from './views/diffOpener'
 import { LineReviewController } from './views/lineReviewController'
+import { focusInMaestro } from './views/maestroFocus'
 import { createReviewedSource } from './views/reviewedVersion'
 import { OverviewPanels } from './views/overviewPanel'
 import { PrListView } from './views/prListView'
@@ -141,6 +142,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
       await vscode.commands.executeCommand('ghPrReview.changes.focus')
     },
     openFile: (prKey, path) => openFileDiff(services, prKey, path, 'auto'),
+    focusMaestro: (prKey) => focusInMaestro(store, prKey),
   })
 
   // before the store finds the branches, which is when the tabs get closed

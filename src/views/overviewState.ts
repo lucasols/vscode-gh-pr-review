@@ -8,6 +8,7 @@ export function buildOverviewState(args: {
   detail: PrDetail
   isCheckedOut: boolean
   canCheckout: boolean
+  hasMaestro: boolean
   quickAdd: { reviewers: OverviewQuickAddOption[]; labels: OverviewQuickAddOption[] }
   refreshError: string | undefined
 }): OverviewState {
@@ -70,6 +71,7 @@ export function buildOverviewState(args: {
     pendingReviewComments: detail.pendingReview?.commentCount,
     isCheckedOut: args.isCheckedOut,
     canCheckout: args.canCheckout,
+    hasMaestro: args.hasMaestro,
     refreshError: args.refreshError,
   }
 }

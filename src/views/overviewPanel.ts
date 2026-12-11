@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs'
 import * as vscode from 'vscode'
 import { config } from '../config'
 import type { Disposable } from '../util/emitter'
 import { IssueRefs } from '../model/issueRefs'
+import { maestroSocketPath } from '../maestro/maestroClient'
 import { getMergeBlock } from '../model/mergeBlock'
 import type { MergeMethod, PrDetail, ReviewEvent } from '../model/types'
 import type { Services } from '../services'
@@ -32,6 +34,7 @@ export type OverviewActions = {
   checkout: (prKey: string) => Promise<void>
   reviewChanges: (prKey: string) => Promise<void>
   openFile: (prKey: string, path: string) => Promise<void>
+  focusMaestro: (prKey: string) => Promise<void>
 }
 
 type OpenPanel = {
@@ -211,6 +214,7 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
         detail,
         isCheckedOut: store.getCheckoutOf(prKey) !== undefined,
         canCheckout: store.getRepoForPr(prKey) !== undefined,
+        hasMaestro: existsSync(maestroSocketPath()),
         quickAdd: this.quickAdd.options(prKey, detail),
         refreshError: store.getDetailError(prKey),
       }),
@@ -309,6 +313,10 @@ export class OverviewPanels implements vscode.Disposable, vscode.WebviewPanelSer
           await vscode.env.clipboard.writeText(summary.url)
           void vscode.window.setStatusBarMessage('Copied the link of the pull request', 3000)
         }
+        return
+
+      case 'focusMaestro':
+        await this.actions.focusMaestro(prKey)
         return
 
       case 'merge':

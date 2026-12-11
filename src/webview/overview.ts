@@ -393,6 +393,15 @@ function renderHeader(state: OverviewState): void {
       }),
       h('button', { onclick: () => send({ type: 'openOnGitHub' }) }, 'Open on GitHub'),
       h('button', { onclick: () => send({ type: 'copyLink' }) }, 'Copy link'),
+      state.hasMaestro &&
+        h(
+          'button',
+          {
+            onclick: () => send({ type: 'focusMaestro' }),
+            title: 'Show the card of this pull request in Maestro',
+          },
+          'Focus Maestro',
+        ),
     ),
     h(
       'div',

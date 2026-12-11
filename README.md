@@ -184,6 +184,10 @@ burst make one request. The socket is
 `~/Library/Application Support/Maestro/maestro.sock`, or `MAESTRO_SOCKET`.
 When Maestro is not running, nothing happens.
 
+The overview of a pull request has a **Focus Maestro** button while the socket
+exists. It brings the card of Maestro that has the pull request to the front.
+It never starts a card, and it does not wake a sleeping one.
+
 ## Development
 
 ```sh

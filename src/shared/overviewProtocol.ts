@@ -144,6 +144,8 @@ export const overviewStateSchema = z.object({
   pendingReviewComments: z.number().optional(),
   isCheckedOut: z.boolean(),
   canCheckout: z.boolean(),
+  /** Maestro is on this machine, so the page offers to focus its card */
+  hasMaestro: z.boolean(),
   refreshError: z.string().optional(),
 })
 
@@ -219,6 +221,7 @@ export const fromWebviewMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reviewChanges') }),
   z.object({ type: z.literal('openOnGitHub') }),
   z.object({ type: z.literal('copyLink') }),
+  z.object({ type: z.literal('focusMaestro') }),
   z.object({ type: z.literal('merge'), method: mergeMethodSchema }),
   z.object({ type: z.literal('enableAutoMerge'), method: mergeMethodSchema }),
   z.object({ type: z.literal('disableAutoMerge') }),
