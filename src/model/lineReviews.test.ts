@@ -113,7 +113,7 @@ function setup(contents: Record<string, string> = {}, preferSinceViewed = true) 
   })
   const changes = vi.fn()
   reviews.onDidChange(changes)
-  return { reviews, records, readText, changes }
+  return { reviews, records, readText, changes, time: () => now }
 }
 
 describe('LineReviews', () => {
@@ -262,6 +262,42 @@ describe('LineReviews', () => {
     reviews.forgetFinished(makeDetail([{ ...a, viewedState: 'VIEWED' }, b]))
     expect(Object.keys(records.get('acme/app#7'))).toEqual(['src/b.ts'])
     expect(changes).toHaveBeenCalledWith('acme/app#7')
+  })
+
+  test('puts back the reviewed lines of a file whose mark as viewed was undone', async () => {
+    const { reviews, records, changes, time } = setup()
+    const a = file()
+    const viewedA = { ...a, viewedState: 'VIEWED' as const }
+    await reviews.setReviewed(makeDetail([a]), a, undefined, [r(2, 2)], true)
+    const markedAt = time()
+    reviews.forgetFinished(makeDetail([viewedA]))
+    expect(records.get('acme/app#7')).toEqual({})
+    changes.mockClear()
+
+    // GitHub still has the file as viewed
+    reviews.restoreForgotten(makeDetail([viewedA]), [a.path], markedAt)
+    expect(changes).not.toHaveBeenCalled()
+
+    reviews.restoreForgotten(makeDetail([a]), [a.path], markedAt)
+    expect((await reviews.load(makeDetail([a]), a, undefined))?.reviewed).toEqual([r(2, 2)])
+    expect(changes).toHaveBeenCalledWith('acme/app#7')
+
+    changes.mockClear()
+    reviews.restoreForgotten(makeDetail([a]), [a.path], markedAt)
+    expect(changes).not.toHaveBeenCalled()
+  })
+
+  test('the lines that were forgotten before the mark that is undone stay forgotten', async () => {
+    const { reviews, records, changes, time } = setup()
+    const a = file()
+    await reviews.setReviewed(makeDetail([a]), a, undefined, [r(2, 2)], true)
+    reviews.forgetFinished(makeDetail([{ ...a, viewedState: 'VIEWED' }]))
+    changes.mockClear()
+
+    // the file was unmarked and then marked again
+    reviews.restoreForgotten(makeDetail([a]), [a.path], time())
+    expect(records.get('acme/app#7')).toEqual({})
+    expect(changes).not.toHaveBeenCalled()
   })
 
   test('the reviewed version of an older head carries the lines reviewed in a newer one', async () => {

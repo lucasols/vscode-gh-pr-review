@@ -123,6 +123,8 @@ export class LineReviews {
   private readonly changedCache = new Map<string, ChangedLines | null>()
   private readonly carriedCache = new Map<string, LineRange[]>()
   private readonly jobs = new Map<string, Promise<void>>()
+  /** The last record that each file lost when it was finished, and when */
+  private readonly forgotten = new Map<string, { record: LineReviewRecord; at: number }>()
 
   constructor(
     private readonly deps: {
@@ -212,7 +214,7 @@ export class LineReviews {
 
     const prKey = summaryKey(detail.summary)
     const now = this.deps.now()
-    const records = withoutFinished(this.deps.records.get(prKey), detail)
+    const records = this.unfinished(detail)
 
     if (lines.length === 0) delete records[file.path]
     else records[file.path] = { blob: current.blob, lines, at: now }
@@ -230,10 +232,51 @@ export class LineReviews {
   forgetFinished(detail: PrDetail): void {
     const prKey = summaryKey(detail.summary)
     const records = this.deps.records.get(prKey)
-    const next = withoutFinished(records, detail)
+    const next = this.unfinished(detail)
     if (Object.keys(next).length === Object.keys(records).length) return
     this.deps.records.set(prKey, next, this.deps.now())
     this.emitter.fire(prKey)
+  }
+
+  /**
+   * Puts back the reviewed lines that files lost when they were marked as
+   * viewed, once that mark was undone. `markedAt` is when they were marked:
+   * lines that were forgotten before it belong to an older mark.
+   */
+  restoreForgotten(detail: PrDetail, paths: readonly string[], markedAt: number): void {
+    const prKey = summaryKey(detail.summary)
+    const records = { ...this.deps.records.get(prKey) }
+    let restored = false
+
+    for (const path of paths) {
+      const id = `${prKey}|${path}`
+      const forgotten = this.forgotten.get(id)
+      if (!forgotten || forgotten.at < markedAt) continue
+
+      const file = detail.files.find((item) => item.path === path)
+      if (!file || file.viewedState === 'VIEWED') continue
+      this.forgotten.delete(id)
+      // lines that were reviewed since then win
+      if (records[path]) continue
+      records[path] = forgotten.record
+      restored = true
+    }
+    if (!restored) return
+
+    this.deps.records.set(prKey, records, this.deps.now())
+    this.emitter.fire(prKey)
+  }
+
+  /** The records without the ones of finished files, which are kept aside */
+  private unfinished(detail: PrDetail): Record<string, LineReviewRecord> {
+    const prKey = summaryKey(detail.summary)
+    const records = this.deps.records.get(prKey)
+    const next = withoutFinished(records, detail)
+    const now = this.deps.now()
+    for (const [path, record] of Object.entries(records)) {
+      if (!next[path]) remember(this.forgotten, `${prKey}|${path}`, { record, at: now })
+    }
+    return next
   }
 
   private plan(

@@ -10,6 +10,7 @@ import {
   reconcileBaselines,
   removeBaselines,
   withMergeBase,
+  type Baseline,
   type BaselineMap,
   type BaselineStore,
 } from './baselines'
@@ -123,6 +124,26 @@ export type CommentTarget =
 
 type ViewedOverride = { state: ViewedState; token: object }
 
+/** The files that one action marked as viewed, to undo it */
+type ViewedMark = {
+  at: number
+  files: {
+    path: string
+    /** The version that was marked */
+    blob: string | undefined
+    /** The baseline that the mark replaced */
+    previous: Baseline | undefined
+  }[]
+}
+
+export type ViewedUndo = {
+  paths: string[]
+  /** When the files were marked as viewed */
+  markedAt: number
+}
+
+const MAX_VIEWED_MARKS = 50
+
 /**
  * The single source of truth for the pull requests. It keeps the last data
  * that was loaded while it refreshes, only announces a change when the data
@@ -167,6 +188,8 @@ export class PrStore {
   /** `key|commit` of the viewed commits whose merge base was looked up */
   private readonly mergeBaseLookups = new Set<string>()
   private readonly overrides = new Map<string, Map<string, ViewedOverride>>()
+  /** The marks as viewed of each pull request that can be undone, oldest first */
+  private readonly viewedMarks = new Map<string, ViewedMark[]>()
   private readonly watchers = new Map<string, number>()
 
   private focused: string | undefined
@@ -639,14 +662,82 @@ export class PrStore {
    * later changes to the file can be shown on their own.
    */
   async setViewed(key: string, paths: readonly string[], viewed: boolean): Promise<void> {
+    await this.changeViewed(key, paths, viewed, {})
+  }
+
+  /** Whether `undoViewed` has a mark as viewed to undo */
+  canUndoViewed(key: string): boolean {
+    const marks = this.viewedMarks.get(key) ?? []
+    return marks.some((mark) => this.undoableFiles(key, mark).length > 0)
+  }
+
+  /**
+   * Undoes the last mark as viewed that this window made: the files are not
+   * viewed again and get back the baselines that they had, so a file that
+   * was changed since viewed is that again. A file that was unmarked or that
+   * changed since the mark is left as it is. Returns undefined when there
+   * was nothing to undo or GitHub rejected it.
+   */
+  async undoViewed(key: string): Promise<ViewedUndo | undefined> {
+    const marks = this.viewedMarks.get(key) ?? []
+    for (let mark = marks.pop(); mark !== undefined; mark = marks.pop()) {
+      const files = this.undoableFiles(key, mark)
+      if (files.length === 0) continue
+
+      const previous: BaselineMap = {}
+      for (const file of files) {
+        if (file.previous) previous[file.path] = file.previous
+      }
+      const paths = files.map((file) => file.path)
+      if (await this.changeViewed(key, paths, false, previous)) {
+        return { paths, markedAt: mark.at }
+      }
+      this.viewedMarks.set(key, [...(this.viewedMarks.get(key) ?? []), mark])
+      return undefined
+    }
+    return undefined
+  }
+
+  /** The files of a mark that are still viewed in the version that was marked */
+  private undoableFiles(key: string, mark: ViewedMark): ViewedMark['files'] {
+    const detail = this.getDetail(key)
+    if (!detail) return []
+    const byPath = new Map(detail.files.map((file) => [file.path, file]))
+    return mark.files.filter((item) => {
+      const file = byPath.get(item.path)
+      return file?.viewedState === 'VIEWED' && headBlobId(file) === item.blob
+    })
+  }
+
+  /** A file whose viewed state was changed again is not part of an older mark */
+  private forgetViewedMarks(key: string, paths: readonly string[]): ViewedMark[] {
+    const changed = new Set(paths)
+    return (this.viewedMarks.get(key) ?? [])
+      .map((mark) => ({
+        ...mark,
+        files: mark.files.filter((file) => !changed.has(file.path)),
+      }))
+      .filter((mark) => mark.files.length > 0)
+  }
+
+  /**
+   * `previous` has the baselines to put back when files are unmarked. Returns
+   * whether GitHub saved the change.
+   */
+  private async changeViewed(
+    key: string,
+    paths: readonly string[],
+    viewed: boolean,
+    previous: Readonly<BaselineMap>,
+  ): Promise<boolean> {
     const current = this.getDetail(key)
-    if (!current) return
+    if (!current) return false
 
     const wanted = new Set(paths)
     const targets = current.files.filter(
       (file) => wanted.has(file.path) && (file.viewedState === 'VIEWED') !== viewed,
     )
-    if (targets.length === 0) return
+    if (targets.length === 0) return false
 
     const token = {}
     let overrides = this.overrides.get(key)
@@ -662,6 +753,10 @@ export class PrStore {
     const targetPaths = targets.map((file) => file.path)
     const snapshotHead = current.summary.headRefOid
     const marked = targets.map((file) => ({ path: file.path, blob: headBlobId(file) }))
+    const startedAt = this.deps.now()
+    // read before GitHub knows: a refresh that sees the files as viewed
+    // replaces their baselines
+    const baselinesBefore = this.deps.baselines.get(key)
 
     try {
       const headAfter = await this.deps.api.setFilesViewed(
@@ -672,18 +767,31 @@ export class PrStore {
 
       const now = this.deps.now()
       const baselines = this.deps.baselines.get(key)
-      this.deps.baselines.set(
-        key,
-        viewed ?
-          markViewedBaselines(
-            baselines,
-            marked,
-            { sha: snapshotHead, mergeBase: current.mergeBaseOid },
-            now,
-          )
-        : removeBaselines(baselines, targetPaths),
-        now,
-      )
+      let next: BaselineMap
+      if (viewed) {
+        next = markViewedBaselines(
+          baselines,
+          marked,
+          { sha: snapshotHead, mergeBase: current.mergeBaseOid },
+          now,
+        )
+      } else {
+        next = removeBaselines(baselines, targetPaths)
+        for (const path of targetPaths) {
+          const baseline = previous[path]
+          if (baseline) next[path] = baseline
+        }
+      }
+      this.deps.baselines.set(key, next, now)
+
+      const marks = this.forgetViewedMarks(key, targetPaths)
+      if (viewed) {
+        marks.push({
+          at: startedAt,
+          files: marked.map((item) => ({ ...item, previous: baselinesBefore[item.path] })),
+        })
+      }
+      this.viewedMarks.set(key, marks.slice(-MAX_VIEWED_MARKS))
 
       this.changedOnGitHubEmitter.fire(key)
       await this.refreshDetail(key)
@@ -691,12 +799,14 @@ export class PrStore {
       if (viewed && headAfter !== undefined && headAfter !== snapshotHead) {
         await this.undoViewedOfChangedFiles(key, marked)
       }
+      return true
     } catch (error) {
       this.deps.notify(
         'error',
         `Could not mark the ${targetPaths.length === 1 ? 'file' : 'files'} as ${viewed ? 'viewed' : 'not viewed'}: ${errorMessage(error)}`,
       )
       void this.refreshDetail(key)
+      return false
     } finally {
       for (const path of targetPaths) {
         if (overrides.get(path)?.token === token) overrides.delete(path)

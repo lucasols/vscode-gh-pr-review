@@ -386,6 +386,27 @@ export function registerCommands(
       if (prKey && store.getDetail(prKey)) await markKindsViewed(services, prKey)
     },
 
+    'ghPrReview.undoMarkViewed': async (arg) => {
+      const prKey = resolvePrKey(arg)
+      if (!prKey || !store.canUndoViewed(prKey)) {
+        void vscode.window.showInformationMessage('There is no mark as viewed to undo.')
+        return
+      }
+      const undone = await store.undoViewed(prKey)
+      if (!undone) return
+
+      // the lines that were reviewed before the files were marked
+      const detail = store.getConfirmedDetail(prKey)
+      if (detail) services.lineReviews.restoreForgotten(detail, undone.paths, undone.markedAt)
+
+      const [first] = undone.paths
+      const name =
+        undone.paths.length === 1 && first !== undefined ?
+          first.slice(first.lastIndexOf('/') + 1)
+        : `${undone.paths.length} files`
+      void vscode.window.setStatusBarMessage(`Marked ${name} as not viewed again`, 5000)
+    },
+
     'ghPrReview.openAllChanges': async () => {
       const prKey = store.focusedKey
       if (!prKey) return

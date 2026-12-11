@@ -187,6 +187,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     setContext('state', store.status)
     setContext('hasFocusedPr', focused !== undefined)
     setContext('hasPendingReview', detail?.pendingReview !== undefined)
+    setContext('canUndoViewed', focused !== undefined && store.canUndoViewed(focused))
     setContext('findingBranchPr', store.isFindingBranchPr)
 
     // the editors of the files of the focused pull request get review buttons

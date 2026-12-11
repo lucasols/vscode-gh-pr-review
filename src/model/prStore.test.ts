@@ -212,6 +212,7 @@ function createHarness() {
     restart: createStore,
     api,
     remote,
+    setRemoteViewed,
     notifications,
     advance: (ms: number) => {
       now += ms
@@ -733,6 +734,106 @@ describe('setViewed', () => {
 
     expect(h.viewedStates()['a.ts']).toBe('DISMISSED')
     expect(h.store.getBaselines(KEY)['a.ts']?.blob).toBe('blob-a1')
+  })
+})
+
+describe('undoViewed', () => {
+  beforeEach(async () => {
+    h.store.setRepos([repo])
+    await h.store.refreshAll()
+  })
+
+  test('unmarks the files of the last mark, one mark at a time', async () => {
+    expect(h.store.canUndoViewed(KEY)).toBe(false)
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    h.advance(1000)
+    await h.store.setViewed(KEY, ['b.ts'], true)
+    expect(h.store.canUndoViewed(KEY)).toBe(true)
+
+    expect(await h.store.undoViewed(KEY)).toEqual({ paths: ['b.ts'], markedAt: 1_001_000 })
+    expect(h.api.setFilesViewed).toHaveBeenLastCalledWith('PR_150', ['b.ts'], false)
+    expect(h.viewedStates()).toEqual({ 'a.ts': 'VIEWED', 'b.ts': 'UNVIEWED' })
+    expect(h.store.getBaselines(KEY)['b.ts']).toBeUndefined()
+
+    expect(await h.store.undoViewed(KEY)).toEqual({ paths: ['a.ts'], markedAt: 1_000_000 })
+    expect(h.viewedStates()).toEqual({ 'a.ts': 'UNVIEWED', 'b.ts': 'UNVIEWED' })
+
+    expect(h.store.canUndoViewed(KEY)).toBe(false)
+    expect(await h.store.undoViewed(KEY)).toBeUndefined()
+  })
+
+  test('gives back the version that was viewed before the mark', async () => {
+    await h.store.setViewed(KEY, ['a.ts', 'b.ts'], true)
+    h.advance(60_000)
+    h.push('head-2', { 'a.ts': 'blob-a2' })
+    await h.store.refreshAll()
+
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    expect(h.store.getBaselines(KEY)['a.ts']?.blob).toBe('blob-a2')
+
+    expect(await h.store.undoViewed(KEY)).toMatchObject({ paths: ['a.ts'] })
+    expect(h.viewedStates()).toEqual({ 'a.ts': 'UNVIEWED', 'b.ts': 'VIEWED' })
+    expect(h.store.getBaselines(KEY)['a.ts']).toMatchObject({
+      blob: 'blob-a1',
+      commit: 'head-1',
+    })
+  })
+
+  test('keeps the baseline of before the mark when a refresh sees the file as viewed first', async () => {
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    h.advance(60_000)
+    h.push('head-2', { 'a.ts': 'blob-a2' })
+    await h.store.refreshAll()
+    h.advance(60_000)
+
+    // GitHub has the mark, and a poll sees it before the answer arrives
+    h.api.setFilesViewed.mockImplementationOnce(async (_id, paths, viewed) => {
+      h.setRemoteViewed(paths, viewed)
+      await h.store.refreshDetail(KEY)
+      return 'head-2'
+    })
+    await h.store.setViewed(KEY, ['a.ts'], true)
+
+    await h.store.undoViewed(KEY)
+    expect(h.store.getBaselines(KEY)['a.ts']?.blob).toBe('blob-a1')
+  })
+
+  test('skips a file that was unmarked and a file that changed after the mark', async () => {
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    await h.store.setViewed(KEY, ['b.ts'], true)
+    await h.store.setViewed(KEY, ['b.ts'], false)
+    h.advance(60_000)
+    h.push('head-2', { 'a.ts': 'blob-a2' })
+    await h.store.refreshAll()
+    h.api.setFilesViewed.mockClear()
+
+    expect(h.store.canUndoViewed(KEY)).toBe(false)
+    expect(await h.store.undoViewed(KEY)).toBeUndefined()
+    expect(h.api.setFilesViewed).not.toHaveBeenCalled()
+    expect(h.store.getBaselines(KEY)['a.ts']?.blob).toBe('blob-a1')
+  })
+
+  test('undoes only the files of a mark that are still viewed', async () => {
+    await h.store.setViewed(KEY, ['a.ts', 'b.ts'], true)
+    await h.store.setViewed(KEY, ['b.ts'], false)
+
+    expect(await h.store.undoViewed(KEY)).toMatchObject({ paths: ['a.ts'] })
+    expect(h.viewedStates()).toEqual({ 'a.ts': 'UNVIEWED', 'b.ts': 'UNVIEWED' })
+  })
+
+  test('a mark that GitHub did not let undo can be undone again', async () => {
+    await h.store.setViewed(KEY, ['a.ts'], true)
+    h.api.setFilesViewed.mockRejectedValueOnce(new GitHubError('Server error (500)', 'api'))
+
+    expect(await h.store.undoViewed(KEY)).toBeUndefined()
+    expect(h.notifications).toEqual([
+      'error: Could not mark the file as not viewed: Server error (500)',
+    ])
+    expect(h.viewedStates()['a.ts']).toBe('VIEWED')
+    expect(h.store.canUndoViewed(KEY)).toBe(true)
+
+    expect(await h.store.undoViewed(KEY)).toMatchObject({ paths: ['a.ts'] })
+    expect(h.viewedStates()['a.ts']).toBe('UNVIEWED')
   })
 })
 

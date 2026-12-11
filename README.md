@@ -149,6 +149,14 @@ Changes view. It lists the kinds that the unviewed files have, with tests
 (`*.test.*`) and stories (`*.stories.*`), and marks the kinds you check. It
 remembers what you checked.
 
+"Undo Mark as Viewed" in the same menu, or `Cmd+Z` (`Ctrl+Z`) while the Changes
+view has the focus, takes back the last mark of this window, whether it was a
+checkbox, a kind or an automatic mark. Run it again for the mark before that.
+Unlike unchecking the files, it gives them back the version that was viewed
+before and their reviewed lines, so a file that was `changed since viewed`
+shows only those changes again. A file that changed after the mark is left as
+it is.
+
 ## Settings
 
 | Setting                                         | Default      | Description                                      |

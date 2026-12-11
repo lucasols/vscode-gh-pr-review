@@ -269,6 +269,13 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "ghPrReview.undoMarkViewed",
+        "title": "Undo Mark as Viewed",
+        "category": "GH PR Review",
+        "icon": "$(discard)",
+        "enablement": "ghPrReview.canUndoViewed"
+      },
+      {
         "command": "ghPrReview.openAllChanges",
         "title": "Open All Changes",
         "category": "GH PR Review",
@@ -411,6 +418,14 @@
         "command": "ghPrReview.comment.cancelEdit",
         "title": "Cancel",
         "category": "GH PR Review"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "ghPrReview.undoMarkViewed",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "focusedView == ghPrReview.changes && ghPrReview.canUndoViewed"
       }
     ],
     "menus": {
@@ -584,6 +599,10 @@
           "when": "ghPrReview.hasFocusedPr"
         },
         {
+          "command": "ghPrReview.undoMarkViewed",
+          "when": "ghPrReview.hasFocusedPr"
+        },
+        {
           "command": "ghPrReview.openComments",
           "when": "ghPrReview.hasFocusedPr"
         },
@@ -658,6 +677,11 @@
           "command": "ghPrReview.markKindsViewed",
           "when": "view == ghPrReview.changes && ghPrReview.hasFocusedPr",
           "group": "0_viewed@1"
+        },
+        {
+          "command": "ghPrReview.undoMarkViewed",
+          "when": "view == ghPrReview.changes && ghPrReview.hasFocusedPr",
+          "group": "0_viewed@2"
         },
         {
           "command": "ghPrReview.openComments",
